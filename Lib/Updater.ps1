@@ -75,7 +75,7 @@ function Banner {
     Write-Host '   |' -NoNewline -ForegroundColor Magenta
     Write-Host "     Fatcobo  " -NoNewline -ForegroundColor White
     Write-Host '*' -NoNewline -ForegroundColor Yellow
-    Write-Host '  Custom updater                     ' -NoNewline -ForegroundColor Cyan
+    Write-Host '  Public updater                     ' -NoNewline -ForegroundColor Cyan
     Say '|' Magenta
     Say '   +----------------------------------------------------+' Magenta
     Say ''

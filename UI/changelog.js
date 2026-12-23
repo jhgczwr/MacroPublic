@@ -1,5 +1,16 @@
 window.CHANGELOG = [
   {
+    v: "1.0.4",
+    date: "2026-12-22",
+    items: [
+      "New mode: Infinite. Pick a world and the macro starts its Infinite, plays it and replays it",
+      "Infinite: set Stop at wave and the macro uses Vote to Lose at that wave, then replays. 0 plays until you lose",
+      "Dashboard: Infinite shows the wave you're on, your best wave, rounds and rounds per hour",
+      "Legend, Raid and Challenge: fixed the macro sometimes not pressing Start",
+      "Settings: new Public Server section with a button to join the Discord",
+    ],
+  },
+  {
     v: "1.0.3",
     date: "2026-12-22",
     items: [

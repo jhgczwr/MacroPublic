@@ -604,8 +604,9 @@ function renderSpotsPage() {
   $("#spotMap").onchange = (e) => { spotMap = e.target.value; send("spots", { map: spotMap }); };
 }
 
-const MODES = ["Dungeon", "Infinity Castle", "Fool's Hunt", "Legend", "Raid", "Portal", "Misty Tower", "Nightmare"];
+const MODES = ["Dungeon", "Infinity Castle", "Fool's Hunt", "Legend", "Infinite", "Raid", "Portal", "Misty Tower", "Nightmare"];
 const isLegend = () => S.cfg.mode === "Legend";
+const isInf = () => S.cfg.mode === "Infinite";
 const isRaid = () => S.cfg.mode === "Raid";
 const isPortal = () => S.cfg.mode === "Portal";
 const isMistyTower = () => S.cfg.mode === "Misty Tower";
@@ -675,6 +676,7 @@ function renderMode() {
   $("#foolSub").classList.toggle("open", isFool());
   document.body.classList.toggle("fool-mode", isFool());
   $("#legendSub").classList.toggle("open", isLegend());
+  $("#infSub").classList.toggle("open", isInf());
   $("#raidSub").classList.toggle("open", isRaid());
   $("#autoChallenge").classList.toggle("dim", isFool());
   $("#portalSub").classList.toggle("open", isPortal());
@@ -704,6 +706,10 @@ function renderMode() {
   const ls = $("#legendStage"), stages = [1, 2, 3, 4, 5, 6].map((n) => "Stage " + n);
   ls.innerHTML = options(stages, Math.min(5, Math.max(0, (+S.cfg.legendStage || 1) - 1)));
   ls.onchange = () => { setVal("legendStage", +ls.value + 1); if (run) setRun(run); };
+  const im = $("#infMap"), infMaps = S.infMaps || ["Planet Greenie"];
+  im.innerHTML = options(infMaps, Math.max(0, infMaps.indexOf(S.cfg.infMap || "Planet Greenie")));
+  im.onchange = () => { setVal("infMap", infMaps[+im.value]); if (run) setRun(run); };
+  stepper($("#infStopWave"), +S.cfg.infStopWave || 0, 0, 999, (v) => setVal("infStopWave", v));
   const rw = $("#raidWorld"), raidWorlds = S.raidWorlds || ["Sacred Planet"];
   rw.innerHTML = options(raidWorlds, Math.max(0, raidWorlds.indexOf(S.cfg.raidWorld || "Sacred Planet")));
   rw.onchange = () => { setVal("raidWorld", raidWorlds[+rw.value]); if (run) setRun(run); };
@@ -1584,7 +1590,7 @@ function setRun(state) {
   komaDraw();
   document.body.dataset.run = state;
   $("#pillText").textContent = RUN_TEXT[state][0];
-  $("#heroTitle").textContent = state === "running" && isIC() ? "Climbing Infinity Castle" : state === "running" && isFool() ? "Hunting in Summer Hunt" : state === "running" && isPortal() ? "Portals: " + portalWhat() : state === "running" && isMistyTower() ? "Climbing Misty Tower" : state === "running" && isNightmare() ? (+S.cfg.nightmareKind ? "Nightmare: Survival Mode" : "Climbing Heaven's Stadium") : state === "running" && isLegend() ? "Legend: " + (S.cfg.legendWorld || "Magic Hills (Elf Invasion)") + " stage " + (+S.cfg.legendStage || 1) : state === "running" && isRaid() ? "Raid: " + (S.cfg.raidWorld || "Sacred Planet") + " raid " + (+S.cfg.raidAct || 1) : RUN_TEXT[state][1];
+  $("#heroTitle").textContent = state === "running" && isIC() ? "Climbing Infinity Castle" : state === "running" && isFool() ? "Hunting in Summer Hunt" : state === "running" && isPortal() ? "Portals: " + portalWhat() : state === "running" && isMistyTower() ? "Climbing Misty Tower" : state === "running" && isNightmare() ? (+S.cfg.nightmareKind ? "Nightmare: Survival Mode" : "Climbing Heaven's Stadium") : state === "running" && isLegend() ? "Legend: " + (S.cfg.legendWorld || "Magic Hills (Elf Invasion)") + " stage " + (+S.cfg.legendStage || 1) : state === "running" && isInf() ? "Infinite: " + (S.cfg.infMap || "Planet Greenie") : state === "running" && isRaid() ? "Raid: " + (S.cfg.raidWorld || "Sacred Planet") + " raid " + (+S.cfg.raidAct || 1) : RUN_TEXT[state][1];
   $(".controls .btn.go").lastChild.textContent = state === "running" ? "Farming…" : state === "paused" ? "Paused" : "Start farming";
   $(".controls [data-cmd=pause]").lastChild.textContent = state === "paused" ? "Resume" : "Pause";
 }
@@ -1814,7 +1820,7 @@ window.ui = {
   gridBg(url) { S.gridBg = url; renderGridEd(); renderNmSpotsEd(); toast("Game picture taken", "good"); },
   init(state) {
     S = state;
-    $("#ver").textContent = "Custom";
+    $("#ver").textContent = "Public";
     renderAll();
     buildTrail(); setDepth(0);
     (S.logs || []).forEach((l) => logLine(l[0], l[1]));
@@ -1837,14 +1843,15 @@ window.ui = {
   step(text) { komaAt(text); $("#heroStep").innerHTML = text ? "<b>" + esc(text.charAt(0).toUpperCase() + text.slice(1)) + "</b>" : ""; },
   status(state) { setRun(state); },
   stats(o) {
-    $("#sRuns").textContent = o.runs;
+    $("#sRuns").textContent = o.inf ? o.infRuns : o.runs;
+    $("#sRuns").nextElementSibling.textContent = o.inf ? "Rounds" : "Stages";
     $("#sRate").textContent = o.wins + o.losses ? Math.round(o.wins / (o.wins + o.losses) * 100) + "%" : "–";
     $("#sRooms").textContent = o.rooms;
     $("#sChests").textContent = o.chests;
     $("#sClears").textContent = o.inf ? (+o.infBest || "–") : o.ic ? o.floors : o.dungeons;
     $("#sClears").nextElementSibling.textContent = o.inf ? "Best wave" : o.ic ? "Floors" : "Dungeons";
     $("#sHour").textContent = o.perHour;
-    $("#heroTime").textContent = o.elapsed ? `${o.wins} won, ${o.losses} lost. Running for ${o.elapsed}` : "";
+    $("#heroTime").textContent = o.elapsed ? (o.inf ? `${o.infRuns} round${+o.infRuns === 1 ? "" : "s"}. ` : `${o.wins} won, ${o.losses} lost. `) + `Running for ${o.elapsed}` : "";
   },
   loot(list) {
     const el = $("#loot");

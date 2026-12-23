@@ -89,6 +89,10 @@
           <div class="lbl" style="flex:none">World</div><select id="legendWorld" style="flex:2" data-tip="The Legend world it plays (Story pad, Legend Stages). Your spots, walk and build order for its map are used"></select>
           <select id="legendStage" style="flex:1" data-tip="The Legend stage it replays. A world with fewer stages plays its highest one"></select>
         </div></div>
+        <div class="mode-sub" id="infSub"><div class="mode-sub-in">
+          <div class="lbl" style="flex:none">World</div><select id="infMap" style="flex:1" data-tip="The world whose Infinite it plays (Play, Regular Stages, the Story pad). Your spots, walk and build order for its map are used"></select>
+          <div class="mode-stop" data-tip="At this wave the macro opens the game's Settings, presses Vote to Lose and replays. 0 = play until the round is lost"><small>Stop at wave</small><div class="stepper" id="infStopWave"></div></div>
+        </div></div>
         <div class="mode-sub" id="raidSub"><div class="mode-sub-in">
           <div class="lbl" style="flex:none">World</div><select id="raidWorld" style="flex:2" data-tip="The raid world it plays (Areas, Raids, the raid pad). Your spots, walk and build order for its map are used"></select>
           <select id="raidAct" style="flex:1" data-tip="Which of the world's raids it replays (the buttons on the left, top = 1). A locked raid can't be picked: the log says which one started"></select>
@@ -428,6 +432,9 @@
         <h3>Private server</h3>
         <p class="sub">Used to rejoin after a disconnect. Leave it empty to join a public server.</p>
         <input type="text" id="psLink" placeholder="https://www.roblox.com/share?code=…" style="width:100%">
+        <h3 style="margin-top:16px">Public Server</h3>
+        <p class="sub">Join the Discord server: discord.gg/rMU5AGkJhR</p>
+        <div class="row"><button class="btn" data-cmd="discord"><svg class="i" data-icon="link"></svg>Join Discord</button></div>
       </div>
       <div class="pane">
         <h3>Party (several windows)</h3>

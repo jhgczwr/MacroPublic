@@ -246,6 +246,7 @@ EngineRun() {
     global goodSpots := Map(), teamLoaded := 0
     slotStops := Map(), slotCap := Map(), slotOne := Map(), slotFull := Map(), autoOpenSeen := false, autoOpenOff := false, clickOpened := 0
     icFloors := 0, icFloor := 0
+    InfSessionReset()
     NightmareCharmStop()
     try {
         if cfg["mode"] = "Dungeon" && EnsureRoblox()
@@ -457,7 +458,7 @@ Tick() {
         WaitFor(() => ScanRooms().Length || SpecialScreen(), 3000)
         return
     }
-    if (ICMode() || LegendMode() || RaidMode() || PortalMode() || MistyTowerMode() || NightmareMode()) && OpenPortalRow() {
+    if (ICMode() || LegendMode() || InfMode() || RaidMode() || PortalMode() || MistyTowerMode() || NightmareMode()) && OpenPortalRow() {
         idleSince := 0
         OpenPortalFriends()
         return
@@ -467,7 +468,7 @@ Tick() {
         StartNightmare()
         return
     }
-    if (ICMode() || LegendMode() || RaidMode() || PortalMode() || MistyTowerMode() || NightmareMode()) && FoolJoinUp() {
+    if (ICMode() || LegendMode() || InfMode() || RaidMode() || PortalMode() || MistyTowerMode() || NightmareMode()) && FoolJoinUp() {
         idleSince := 0
         PlayHere()
         Wait(800)
@@ -486,6 +487,8 @@ Tick() {
             StartInfinityCastle()
         else if LegendMode()
             StartLegend()
+        else if InfMode()
+            StartInfinite()
         else if RaidMode()
             StartRaid()
         else if FoolMode()
@@ -3904,6 +3907,7 @@ PlayStage() {
             UpdateMapLabel()
         }
         postStage := 0
+        InfRoundReset()
         stageActive := true
         stageStart := A_TickCount
         lastResult := ""
@@ -8677,6 +8681,7 @@ AbilityPass() {
 StageOver() {
     Chk()
     FoolTick()
+    InfTick()
     return Det("Xp") || Det("EndScreen") || Det("Next") || Det("Lobby") || EndButtonsSeen()
         || NightmareMode() && NightmareExtraUp()
         || Det("FinishDungeon") || Det("DungeonDeath") || SpecialScreen() || ScanRooms().Length
@@ -8740,7 +8745,7 @@ OldRoundScreen() {
     if FoolMode()
         return foolReplayAt < postStage
     m := cfg.Get("mode", "Dungeon")
-    return m = "Dungeon" || m = "Raid" || m = "Legend" || m = "Misty Tower" || m = "Nightmare"
+    return m = "Dungeon" || m = "Raid" || m = "Legend" || m = "Infinite" || m = "Misty Tower" || m = "Nightmare"
 }
 
 FinishStage() {
@@ -8801,6 +8806,10 @@ HandleEnd() {
     }
     if LegendMode() {
         LegendReplay()
+        return
+    }
+    if InfMode() {
+        InfReplay()
         return
     }
     if RaidMode() {
@@ -9079,30 +9088,33 @@ ClickOpenDungeon() {
 
 RecordRun() {
     global lostRooms, lastRoomI
-    if lastResult = "loss" && lastRoomI
+    inf := InfRound()
+    if inf
+        InfRecord()
+    else if lastResult = "loss" && lastRoomI
         lostRooms[lastRoomI] := (lostRooms.Has(lastRoomI) ? lostRooms[lastRoomI] : 0) + 1
     else if lastResult = "win"
         lostRooms := Map()
     stat.runs++
-    if lastResult = "win"
+    if !inf && lastResult = "win"
         stat.wins++
-    else if lastResult = "loss"
+    else if !inf && lastResult = "loss"
         stat.losses++
-    stat.streak := lastResult = "win" ? stat.streak + 1 : lastResult = "loss" ? 0 : stat.streak
+    stat.streak := inf ? stat.streak : lastResult = "win" ? stat.streak + 1 : lastResult = "loss" ? 0 : stat.streak
     CountPearls()
     CountNmLoot()
     WalkLearn()
     took := FmtTime(A_TickCount - stageStart)
-    word := (challengeOn ? "Challenge: " : "") (lastResult = "win" ? "Victory" : lastResult = "loss" ? "Defeat" : "Run finished")
+    word := inf ? "Infinite over" (infWave ? " at wave " infWave : "") : (challengeOn ? "Challenge: " : "") (lastResult = "win" ? "Victory" : lastResult = "loss" ? "Defeat" : "Run finished")
     AddLog(word " on " curMap " in " took)
     UpdateStats()
     if cfg["hookRuns"] {
         total := stat.wins + stat.losses
         where := "**" curMap "**" (IsInteger(curDepth) ? "   Room " curDepth " of " dungeonTotal : "") "   " took
         shot := A_ScriptDir "\Logs\last_result.png"
-        SendWebhook((challengeOn ? "Challenge: " : "") (lastResult = "win" ? "Victory" : lastResult = "loss" ? "Defeat" : "Stage finished"), where,
-            lastResult = "loss" ? 0xF43F5E : lastResult = "win" ? 0x4ADE80 : 0x7DD3FC,
-            PearlFields([["Streak", stat.streak], ["Wins", stat.wins " of " stat.runs], ["Win rate", total ? Round(stat.wins / total * 100) "%" : "–"]]),
+        SendWebhook(inf ? word : (challengeOn ? "Challenge: " : "") (lastResult = "win" ? "Victory" : lastResult = "loss" ? "Defeat" : "Stage finished"), where,
+            inf ? 0x7DD3FC : lastResult = "loss" ? 0xF43F5E : lastResult = "win" ? 0x4ADE80 : 0x7DD3FC,
+            inf ? [["Wave", infWave ? infWave : "not read"], ["Best", infBest], ["Rounds", infRuns]] : PearlFields([["Streak", stat.streak], ["Wins", stat.wins " of " stat.runs], ["Win rate", total ? Round(stat.wins / total * 100) "%" : "–"]]),
             CaptureGamePng(shot) ? shot : "", false)
     }
 }
@@ -9112,6 +9124,7 @@ Summary() {
     return stat.wins " won, " stat.losses " lost" (total ? " (" Round(stat.wins / total * 100) "%)" : "")
         . ", " stat.dungeons " dungeon" (stat.dungeons = 1 ? "" : "s") " cleared"
         . (stat.pearlRounds ? ", " ShortNum(stat.pearls) " Summer Pearls" : "")
+        . (infRuns ? ", " infRuns " Infinite round" (infRuns = 1 ? "" : "s") " (best wave " infBest ")" : "")
         . (stat.nmRounds ? ", " ShortNum(stat.candy) " Candy, " ShortNum(stat.tickets) " Tickets" : "") ". Running for " FmtTime(A_TickCount - stat.startTick)
 }
 

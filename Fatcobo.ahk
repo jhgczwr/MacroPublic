@@ -8,6 +8,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\Patterns.ahk
 #Include %A_ScriptDir%\Lib\Engine.ahk
 #Include %A_ScriptDir%\Lib\Story.ahk
+#Include %A_ScriptDir%\Lib\Infinite.ahk
 #Include %A_ScriptDir%\Lib\Challenge.ahk
 #Include %A_ScriptDir%\Lib\Portal.ahk
 #Include %A_ScriptDir%\Lib\MistyTower.ahk
@@ -232,7 +233,7 @@ SplashStart() {
         splashGui.SetFont("s24 w700 c" SPLASH_LOOK.ink, "Segoe UI")
         splashGui.AddText("x0 y" (mid - 52) " w" cw " Center BackgroundTrans", "Fatcobo")
         splashGui.SetFont("s10 w400 c" SPLASH_LOOK.ink, "Segoe UI")
-        splashGui.AddText("x0 y" (mid - 6) " w" cw " Center BackgroundTrans", "Custom")
+        splashGui.AddText("x0 y" (mid - 6) " w" cw " Center BackgroundTrans", "Public")
         bw := 180, bx := (cw - bw) // 2, by := mid + 30
         splashGui.AddText("x" bx " y" by " w" bw " h3 Background" SPLASH_LOOK.ink)
         splashBar := splashGui.AddText("x" bx " y" by " w54 h3 BackgroundFF5D8F")
@@ -573,7 +574,7 @@ HandleMessage(msg) {
             if IndexOf(["mode", "icHard"], m.Get("key", ""))
                 UpdateMapLabel(), UpdateStats()
         case "order":
-            SetOrder(m.Get("list", []), ["Dungeon", "Legend", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
+            SetOrder(m.Get("list", []), ["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
             UI("refresh", UiState())
         case "slot":
             i := m.Get("i", 0), prop := m.Get("prop", "")
@@ -655,6 +656,7 @@ HandleMessage(msg) {
         case "testChestHook": TestChestHook()
         case "partyCheck": PartyCheckWindows()
         case "openFolder": Run A_ScriptDir
+        case "discord": Run "https://discord.gg/rMU5AGkJhR"
         case "openLog": FileExist(logFile) ? Run(logFile) : Notify("No log yet")
         case "shot": SaveShot()
         case "gridShot": GridShot()
@@ -698,7 +700,7 @@ UiState() {
         "roomKeys", ROOM_KEYS, "roomNames", ROOM_NAMES, "curses", CURSES, "speeds", SPEEDS,
         "upNames", UP_NAMES, "upValues", UP_VALUES, "hasRoblox", WinExist(RBX) ? 1 : 0, "maxCount", MaxCount(),
         "run", runState, "stats", StatsMap(), "loot", LootList(), "remnantsAll", AllTimeRemnants(), "pearls", PearlsMap(), "nmLoot", NmLootMap(), "logs", logBuf, "cfg", c,
-        "teams", TeamsInfo(), "gridBg", GridBgUrl(), "elements", ELEMENTS, "legendWorlds", LEGEND_WORLDS(), "raidWorlds", RAID_WORLDS())
+        "teams", TeamsInfo(), "gridBg", GridBgUrl(), "elements", ELEMENTS, "legendWorlds", LEGEND_WORLDS(), "raidWorlds", RAID_WORLDS(), "infMaps", INF_MAPS())
 }
 
 SetCfg(key, value) {
@@ -712,7 +714,7 @@ SetCfg(key, value) {
         value := String(value)
     if key = "keyboard" && !IndexOf(["Auto", "QWERTY", "AZERTY", "QWERTZ", "Non-Latin"], value)
         return
-    if key = "mode" && !IndexOf(["Dungeon", "Legend", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], value)
+    if key = "mode" && !IndexOf(["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], value)
         return
     if key = "dmgType" && !IndexOf(["Magic", "Physical", "Both"], value)
         return
@@ -748,6 +750,10 @@ SetCfg(key, value) {
         value := ClampInt(value, 40, 627, key = "camClickY" ? 300 : 400)
     if key = "lookAheadIgnore"
         value := IgnoreList(value)
+    if key = "infMap" && !IndexOf(INF_MAPS(), value)
+        return
+    if key = "infStopWave"
+        value := ClampInt(value, 0, 999, 0)
     if key = "portalTier"
         value := ClampInt(value, 1, PORTAL_MAX_TIER, 1)
     if key = "portalName"
@@ -940,6 +946,7 @@ StatsMap() {
     hrs := RunTime() / 3600000
     return Map("runs", stat.runs, "wins", stat.wins, "losses", stat.losses, "rooms", stat.rooms,
         "chests", stat.chests, "dungeons", stat.dungeons, "ic", ICMode() ? 1 : 0, "floors", icFloors,
+        "inf", InfMode() ? 1 : 0, "infBest", infBest, "infRuns", infRuns,
         "perHour", hrs > 0.05 ? String(Round(stat.runs / hrs, 1)) : "–",
         "elapsed", stat.startTick ? FmtTime(RunTime()) : "")
 }
@@ -956,6 +963,8 @@ PearlsMap() => Map("session", stat.pearls, "last", stat.lastPearls, "rounds", st
 UpdateMapLabel() {
     if ICMode()
         UI("map", curMap, 0, dungeonTotal, icFloor, icFloors, "", cfg["icHard"] ? "Hard" : "Normal")
+    else if InfRound()
+        UI("map", curMap, 0, dungeonTotal, "", "", InfLabel())
     else
         UI("map", curMap, IsInteger(curDepth) ? Integer(curDepth) : 0, dungeonTotal)
 }
@@ -1822,7 +1831,7 @@ DefaultConfig() {
         "denyAllShrines", 0, "denyUnknownShrine", 1, "stopAfterDefeat", 0, "stopDefeats", 1,
         "placeSpeed", 1, "placeTurbo", 0, "webhook", "", "webhookMore", "", "chestHook", "", "hookRuns", 1, "psLink", "", "partyOn", 0, "partyRole", "Member", "partyName", "", "partyDir", "", "fixOnStart", 1, "tolerance", 2, "retries", 3, "useBuild", 0,
         "accent", "Petal", "lookTheme", "Paper", "lookPaper", "#efe3c8", "lookAcc", "#ff8a3d", "lookCorner", 0, "lookLine", 1, "lookFont", 0, "lookDots", 0, "lookStrip", 0,
-        "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
+        "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "infMap", "Planet Greenie", "infStopWave", 0, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
         "route", ["Rare_Chest", "Chest", "Shop", "Hoard", "Shrine", "Boss"],
         "avoid", Map("Flying", 1, "Wind", 0, "Money", 1, "Health", 1, "Exploding", 0, "Shielding", 1, "Regen", 1),
         "curseRank", ["Flying", "Money", "Health", "Shielding", "Regen", "Wind", "Exploding"], "skipWorst", 5,
@@ -2003,7 +2012,7 @@ class IniDoc {
 
 ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
     "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
-    "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
+    "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
     "dmgType", "shopMinCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot"]
 
 FOOL_CARDS() => ["health3", "speed3", "randomcurse2", "resistant3", "regen3", "shield3", "explosive3", "health2", "regen2", "shield2", "speed2", "explosive2", "plated2",
@@ -2072,10 +2081,11 @@ LoadConfig() {
     cfg["camClickX"] := ClampInt(cfg["camClickX"], 10, 805, 300)
     cfg["camClickY"] := ClampInt(cfg["camClickY"], 40, 627, 300)
     cfg["camDragY"] := ClampInt(cfg["camDragY"], 40, 627, 400)
+    cfg["infStopWave"] := InfStopWave(), cfg["infMap"] := INF_MAP()
     cfg["portalTier"] := ClampInt(cfg["portalTier"], 1, PORTAL_MAX_TIER, 1)
     cfg["portalName"] := SubStr(Trim(cfg["portalName"]), 1, 40)
     cfg["build"] := ReadBuild("Build", 6)
-    cfg["order"] := ReadOrder(["Dungeon", "Legend", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
+    cfg["order"] := ReadOrder(["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
     n := ClampInt(IniRead(cfgFile, "Teams", "Count", 1), 1, 8, 1), teams := []
     loop n {
         k := A_Index, el := IniRead(cfgFile, "Teams", "Element" k, ""), nm := Trim(IniRead(cfgFile, "Teams", "Name" k, ""))
@@ -2112,7 +2122,7 @@ LoadConfig() {
     for name in [cfg["spots"]*]
         if InStr(name, "(Fool's Hunt)")
             cfg["spots"].Delete(name)
-    if !IndexOf(["Dungeon", "Legend", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], cfg["mode"])
+    if !IndexOf(["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], cfg["mode"])
         cfg["mode"] := "Dungeon"
     fc := []
     legacy := FOOL_LEGACY()

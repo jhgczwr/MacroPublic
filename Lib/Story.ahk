@@ -336,6 +336,8 @@ OpenPortalFriends() {
     return true
 }
 
+PadCancelRed() => ColorShare(355, 512, 447, 540, (r, g, b) => r >= 150 && g <= 70 && b <= 70) >= 0.4
+
 PadStart(label, select := true) {
     if select {
         Clk(401, 438)
@@ -347,11 +349,18 @@ PadStart(label, select := true) {
         Wait(1200)
     }
     Step("starting " label)
-    t0 := A_TickCount
+    t0 := A_TickCount, clearSince := 0
     while A_TickCount - t0 < 60000 {
         Stale()
-        if !FoolGear()
-            return true
+        if !FoolGear() && !PadCancelRed() {
+            if !clearSince
+                clearSince := A_TickCount
+            else if A_TickCount - clearSince >= 1500
+                return true
+            Wait(300)
+            continue
+        }
+        clearSince := 0
         if OpenPortalFriends()
             continue
         if FoolJoinUp()

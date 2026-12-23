@@ -1197,13 +1197,15 @@ body.build-full #unitsTabs { display: none; }
 #p-build.area > :not(.units-head, #unitsTabs, #areaPane), #p-build.area #teamEdit, #p-build:not(.area) > #areaPane { display: none !important; }
 body:not(.dungeon-mode) .toggle[data-key="dgNoStraight"] { display: none; }
 body.dungeon-mode #p-dash .log { min-height: 100px; flex: 1 0 100px; }
-body:is([data-mode="Infinity Castle"], [data-mode="Legend"], [data-mode="Raid"], [data-mode="Misty Tower"]) .loot.dun-only { display: none; }
+body:is([data-mode="Infinity Castle"], [data-mode="Legend"], [data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"]) .loot.dun-only { display: none; }
 body[data-mode="Infinity Castle"] .stat:has(#sChests) { display: none; }
 body:is([data-mode="Legend"], [data-mode="Raid"], [data-mode="Misty Tower"]) .stat:has(:is(#sRuns, #sRooms, #sChests, #sClears)) { display: none; }
+body[data-mode="Infinite"] .stat:has(:is(#sRate, #sRooms, #sChests)) { display: none; }
+body[data-mode="Infinite"] .now > .stats { grid-template-columns: repeat(3, 1fr); }
 body[data-mode="Legend"] .stat:has(#sHour) { display: none; }
 body[data-mode="Infinity Castle"] .now > .stats { grid-template-columns: repeat(5, 1fr); }
 body:is([data-mode="Raid"], [data-mode="Misty Tower"]) .now > .stats { grid-template-columns: repeat(2, 1fr); }
 body[data-mode="Legend"] .now { display: flex; order: 2; align-items: center; gap: 16px; }
 body[data-mode="Legend"] .now > .trailbox { flex: 1; min-width: 0; }
 body[data-mode="Legend"] .now > .stats { flex: 0 0 110px; grid-template-columns: 1fr; }
-body:is([data-mode="Raid"], [data-mode="Misty Tower"]) #p-dash .log { min-height: 100px; flex: 1 0 100px; }
+body:is([data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"]) #p-dash .log { min-height: 100px; flex: 1 0 100px; }

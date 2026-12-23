@@ -1698,6 +1698,19 @@ function modal(title, bodyHtml, okText, onOk, cancelText = "Cancel", onCancel = 
   $('[data-x="ok"]', m).focus();
 }
 
+let discordAsked = false;
+function askDiscord() {
+  if (discordAsked || +S.cfg.discordHide) return;
+  if (document.getElementById("splash")) return setTimeout(askDiscord, 200);
+  if (document.getElementById("modal")) return;
+  discordAsked = true;
+  modal("Join our Discord", `<p class="sub">Get help, news and updates for the macro.</p>
+    <label class="ask-hide"><input type="checkbox" id="discordHide">Don't ask again</label>`,
+    "Join Discord", () => send("discord"), "Not now");
+  $("#discordHide").onchange = (e) => setVal("discordHide", e.target.checked ? 1 : 0);
+  document.activeElement?.blur();
+}
+
 $("#bCopy").onclick = () => {
   if (!S || !S.cfg.build.length) return toast("Add some steps first", "bad");
   send("copyText", { text: buildCode(S.cfg.build) });
@@ -1835,6 +1848,7 @@ window.ui = {
     ui.pearls(S.pearls);
     ui.nmLoot(S.nmLoot);
     setRun(S.run || "idle");
+    askDiscord();
   },
   log(time, msg) { logLine(time, msg); },
   timers(list) { heroTimers = (list || []).map(([name, left, gap, n]) => ({ name, due: Date.now() + Math.max(0, +left || 0), gap: +gap || 0, n: +n || 0 })); renderHeroTimers(); },

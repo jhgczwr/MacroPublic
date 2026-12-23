@@ -462,6 +462,8 @@ body.nm-survival .stats { display: none !important; }
 #modal .dialog h3 { font: 600 17px var(--txt); margin-bottom: 2px; }
 #modal .list { gap: 2px; }
 #modal .toggle { padding: 4px 2px; }
+#modal .ask-hide { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; }
+#modal .ask-hide input { width: 16px; height: 16px; margin: 0; accent-color: var(--acc); cursor: pointer; }
 #modal textarea { width: 100%; height: 90px; resize: none; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--paper); color: var(--cloud); font: 13px/1.5 "JetBrains Mono", monospace; user-select: text; }
 #modal textarea:focus { outline: none; border-color: var(--acc); }

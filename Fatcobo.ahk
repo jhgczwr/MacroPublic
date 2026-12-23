@@ -15,6 +15,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\Order.ahk
 #Include %A_ScriptDir%\Lib\Party.ahk
 #Include %A_ScriptDir%\Lib\DebugRec.ahk
+#Include %A_ScriptDir%\Lib\AutoUpdate.ahk
 
 global APP_VER := AppVersion()
 
@@ -82,12 +83,15 @@ if !StartWebView() {
     SplashUncover()
     global splashUp := false
     SplashStart()
+    AutoUpdate("jhgczwr/MacroPublic", "version.txt")
     SplashClose(), MG.Hide()
     MsgBox "This window needs Microsoft Edge WebView2, which didn't start.`nInstall the WebView2 Runtime from Microsoft and try again.", "Fatcobo", "Icon!"
     ExitApp
 }
 SetTimer SplashGiveUp, -20000
-SplashNote("restarted")
+SplashDiag("AutoUpdate start")
+AutoUpdate("jhgczwr/MacroPublic", "version.txt")
+SplashDiag("AutoUpdate end")
 global bootChecked := true
 SplashEndIfReady()
 
@@ -114,6 +118,11 @@ SetTimer CheckRoblox, 1500
 CheckRoblox()
 if WinExist(RBX)
     FixWindow()
+try {
+    newBat := A_ScriptDir "\Lib\Update.bat.new", oldBat := A_ScriptDir "\Update.bat"
+    if FileExist(newBat) && (!FileExist(oldBat) || FileRead(newBat) !== FileRead(oldBat))
+        FileCopy newBat, oldBat, true
+}
 AddLog("Ready. Press F2 to start.")
 AddLog("Game settings needed: 'Show Upgrade UI on left' ON, and the upgrade menu must pop up when you place a unit (setting 'Disable Auto-Open Upgrade UI').")
 if !WinExist(RBX)
@@ -130,6 +139,7 @@ F4::TogglePause()
 #MaxThreadsPerHotkey 1
 F5::RestartMacro()
 F8::ShotNow()
+F9::UpdateNow()
 
 ShotNow() {
     if !WinExist(RBX) {
@@ -184,7 +194,7 @@ StartWebView() {
         try wv.add_NavigationCompleted(DiagNavCompleted)
         try wv.add_ProcessFailed(DiagProcessFailed)
         SplashDiag("before Navigate, flipbook " (hopE ? "running" : "off"))
-        wv.Navigate("https://" WV_HOST "/UI/index.html?v=" RegExReplace(APP_VER, "[^\d.]") "&bg=" SPLASH_LOOK.bg "&ink=" SPLASH_LOOK.ink (hopE ? "&hop=" hopE : ""))
+        wv.Navigate("https://" WV_HOST "/UI/index.html?v=" VerOf(APP_VER) "&bg=" SPLASH_LOOK.bg "&ink=" SPLASH_LOOK.ink (hopE ? "&hop=" hopE : ""))
         return true
     } catch as err {
         try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  WebView2 failed: " err.Message "`n", logFile, "UTF-8")
@@ -639,6 +649,7 @@ HandleMessage(msg) {
         case "stop": StopMacro()
         case "pause": TogglePause()
         case "fix": FixWindowNow()
+        case "update": UpdateNow()
         case "restart": SetTimer(RestartMacro, -10)
         case "testHook": TestWebhook()
         case "testChestHook": TestChestHook()

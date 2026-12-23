@@ -10,8 +10,12 @@
   const post = (cmd) => { try { if (host) host.postMessage(JSON.stringify({ cmd })); } catch (e) {} };
   const ver = (v) => String(v == null ? "" : v).replace(/[^0-9.]/g, "");
   const NOTES = {
-    check: () => "Starting",
+    check: () => "Checking for updates",
     latest: () => "Up to date",
+    offline: () => "Couldn't check for updates",
+    found: (v) => "Updating to v" + v + "…",
+    failed: () => "Update didn't start · run Update.bat",
+    skipped: (v) => "v" + v + " is out · run Update.bat",
     updated: () => "Updated",
     restarted: () => "Starting",
   };

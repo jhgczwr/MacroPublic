@@ -1,5 +1,13 @@
 window.CHANGELOG = [
   {
+    v: "1.0.3",
+    date: "2026-12-22",
+    items: [
+      "The macro now updates itself: it checks for a new version when it opens. You can also press F9 or run Update.bat",
+      "Updates keep your Settings and Logs",
+    ],
+  },
+  {
     v: "1.0.2",
     date: "2026-12-22",
     items: [

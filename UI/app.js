@@ -1,0 +1,1995 @@
+"use strict";
+
+const host = window.chrome && window.chrome.webview;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const send = (cmd, data = {}) => {
+  const msg = JSON.stringify(Object.assign({ cmd }, data));
+  if (host) host.postMessage(msg); else console.log("to AHK:", msg);
+};
+const icon = (name) => `<svg class="i" viewBox="0 0 24 24">${ICONS[name] || ""}</svg>`;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const ACCENTS = [
+  ["Starlight", "#4cc3fa", "#0369a1"], ["Petal", "#ff5d8f", "#c2185b"], ["Aurora", "#a98bfb", "#6d28d9"],
+  ["Meadow", "#4fd980", "#15743a"], ["Ember", "#fdc02f", "#96500a"], ["Crimson", "#ff6b6b", "#be123c"],
+];
+const THEMES = [
+  ["Paper", "#ffffff"], ["Cream", "#f8efda"], ["Newsprint", "#dfdbd0"], ["Fog", "#d6dbe2"], ["Sakura", "#fcdfe8"], ["Mint", "#d8eddf"],
+  ["Lavender", "#e4def6"], ["Night", "#1b1c22"], ["Ink", "#000000"], ["Midnight", "#131b36"], ["Plum", "#29172e"],
+];
+const LOOK = { lookTheme: "Paper", lookPaper: "#efe3c8", accent: "Petal", lookAcc: "#ff8a3d", lookCorner: 0, lookLine: 1, lookFont: 0, lookDots: 0, lookStrip: 0 };
+const OLD_ACCENTS = { Purple: "Starlight", Cyan: "Starlight", Pink: "Petal", Emerald: "Meadow", Amber: "Ember" };
+const PAGES = [
+  ["dash", "Dashboard", "layout-dashboard"], ["build", "Units", "swords"],
+  ["spots", "Spots", "map-pin"], ["dungeon", "ModeConfig", "castle"], ["settings", "Settings", "settings"],
+  ["custom", "Custom", "sparkles"], ["changelog", "Changelog", "file-text"],
+];
+
+let S = null;
+let run = "idle";
+let spotMap = "";
+let total = 20;
+
+function fillIcons(root = document) {
+  $$("svg[data-icon]", root).forEach((s) => { s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = ICONS[s.dataset.icon] || ""; });
+}
+
+function buildRail() {
+  const rail = $("#rail");
+  const btn = (id, label) => `<button class="nav" data-page="${id}" aria-label="${label}">${label}</button>`;
+  rail.innerHTML = PAGES.map((p) => btn(...p)).join("") + btn("look", "Look");
+  $("#koma").innerHTML = window.KOMA || "";
+  for (const id of ["#stepPane", "#areaPane"]) $(id).insertAdjacentHTML("afterbegin", window.PERCH || "");
+  rail.addEventListener("click", (e) => { const b = e.target.closest(".nav"); if (b) showPage(b.dataset.page); });
+}
+
+function showPage(id) {
+  $$(".nav").forEach((n) => n.classList.toggle("on", n.dataset.page === id));
+  $$(".page").forEach((p) => p.classList.toggle("on", p.id === "p-" + id));
+  try { localStorage.setItem("page", id); } catch (e) {}
+  if (id === "spots") send("spots", { map: spotMap });
+  if (id === "dungeon" && S) renderCfg();
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cmd]");
+  if (!b) return;
+  const cmd = b.dataset.cmd;
+  if (["spotPick", "spotClear", "recordWalk", "pickWalk", "testWalk", "clearWalk"].includes(cmd)) send(cmd, { map: spotMap });
+  else send(cmd);
+});
+
+function dropMenu(box, open) {
+  box = typeof box === "string" ? $(box) : box;
+  if (!box) return;
+  open = open === undefined ? !box.classList.contains("open") : !!open;
+  box.classList.toggle("open", open);
+  $(".mode-btn", box).setAttribute("aria-expanded", open);
+  if (open) { const on = $(".mode-menu button.on", box); if (on) on.focus(); }
+}
+const modeMenu = (open) => dropMenu("#modePick", open);
+$("#modeBtn").addEventListener("click", () => modeMenu());
+$("#cfgBtn").addEventListener("click", () => dropMenu("#cfgPick"));
+$("#unitsBtn").addEventListener("click", () => dropMenu("#unitsPick"));
+document.addEventListener("click", (e) => $$(".mode-pick.open").forEach((b) => { if (!b.contains(e.target)) dropMenu(b, false); }));
+document.addEventListener("keydown", (e) => {
+  const open = $(".mode-pick.open");
+  if (e.key !== "Escape" || !open) return;
+  dropMenu(open, false); $(".mode-btn", open).focus();
+});
+
+$("#title").addEventListener("mousedown", (e) => {
+  if (e.button === 0 && !e.target.closest("button")) send("drag");
+});
+document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, textarea")) e.preventDefault(); });
+
+function setVal(key, value) {
+  S.cfg[key] = value;
+  send("set", { key, value });
+}
+
+function unitsLockState() {
+  const steps = (S.cfg.build || []).some(isMoveStep), use = !!+S.cfg.useBuild;
+  document.body.classList.toggle("build-on", use && steps);
+  document.body.classList.toggle("build-empty", !(use && steps));
+  $("#oldSlotsText").innerHTML = steps
+    ? "<b>The build order is off.</b> The macro places your old unit slots instead. Switch it on to play the steps below."
+    : "<b>No Place or Upgrade steps yet</b> for this team. Until you add some, the macro places your old unit slots.";
+  $("#slotSteps").style.display = steps ? "none" : "";
+  const flags = (S.cfg.slots || []).flatMap((x, n) => [+x.hill ? `slot ${n + 1} (Hill)` : "", +x.farm ? `slot ${n + 1} (Farm)` : ""]).filter(Boolean);
+  $("#slotFlags").classList.toggle("show", flags.length > 0);
+  $("#slotFlags span").innerHTML = `<b>Set on the old Units page:</b> every Place step uses it for ${esc(flags.join(", "))}.`;
+}
+$("#slotSteps").onclick = () => {
+  const on = S.cfg.slots.map((x, n) => ({ ...x, n: n + 1 })).filter((x) => +x.on && +x.count > 0).sort((a, b) => a.prio - b.prio);
+  if (!on.length) return toast("None of your old slots were on. Add a step below", "bad");
+  const steps = on.map((x) => ({ kind: "place", slot: x.n, count: +x.count, up: 0, units: 0, hill: +x.hill ? 1 : 0, farm: +x.farm ? 1 : 0, near: 0, nearUnit: 1 }))
+    .concat(on.filter((x) => +x.up).map((x) => ({ kind: "upgrade", slot: x.n, count: 1, up: +x.limit || -1, units: 0 })));
+  S.cfg.build.unshift(...steps);
+  send("build", { steps: S.cfg.build }); renderBuild(); buildOn();
+  toast("Old slots turned into steps", "good");
+};
+$("#slotFlags button").onclick = () => {
+  S.cfg.slots.forEach((x, n) => ["hill", "farm"].forEach((prop) => { if (+x[prop]) { x[prop] = 0; send("slot", { i: n + 1, prop, value: 0 }); } }));
+  builderSlots(); renderBuild();
+};
+
+function buildOn() {
+  if (+S.cfg.useBuild) return;
+  setVal("useBuild", 1);
+  $$('.toggle[data-key="useBuild"] .switch').forEach((s) => s.classList.add("on"));
+  toast("Build order switched on", "good");
+  unitsLockState();
+}
+
+const ORDER_MINS = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720];
+const minsLabel = (m) => m < 60 ? m + " min" : (m % 60 ? (m / 60).toFixed(1) : m / 60) + " h";
+function renderOrder() {
+  const on = !!+S.cfg.orderOn, list = S.cfg.order || [];
+  $("#orderSub").classList.toggle("open", on);
+  const modes = MODES;
+  const save = () => send("order", { list: S.cfg.order });
+  $("#orderList").innerHTML = list.map((e, i) => {
+    const mins = ORDER_MINS.includes(+e.mins) ? ORDER_MINS : [...ORDER_MINS, +e.mins].sort((a, b) => a - b);
+    return `<div class="order-row" data-i="${i}"><span class="n">${i + 1}</span>
+      <select class="m">${options(modes.map(modeLabel), Math.max(0, modes.indexOf(e.mode)))}</select>
+      <select class="t">${options(mins.map(minsLabel), mins.indexOf(+e.mins))}</select>
+      <button class="btn sm sq" title="Remove">${icon("x")}</button></div>`;
+  }).join("") || `<div class="muted" style="font-size:12px">No modes yet: add the first one</div>`;
+  $$("#orderList .order-row").forEach((r) => {
+    const i = +r.dataset.i, e = list[i];
+    const mins = ORDER_MINS.includes(+e.mins) ? ORDER_MINS : [...ORDER_MINS, +e.mins].sort((a, b) => a - b);
+    $("select.m", r).onchange = (ev) => { e.mode = modes[+ev.target.value]; save(); };
+    $("select.t", r).onchange = (ev) => { e.mins = mins[+ev.target.value]; save(); renderOrder(); };
+    $("button", r).onclick = () => { list.splice(i, 1); save(); renderOrder(); };
+  });
+  $("#orderAdd").onclick = () => {
+    if (list.length >= 20) return toast("20 modes at most", "bad");
+    list.push({ mode: list.length ? (list[list.length - 1].mode === "Dungeon" ? "Fool's Hunt" : "Dungeon") : (S.cfg.mode || "Dungeon"), mins: 120 });
+    S.cfg.order = list; save(); renderOrder();
+  };
+  const total = list.reduce((a, e) => a + +e.mins, 0);
+  $("#orderTotal").textContent = list.length ? "Total " + minsLabel(total) : "";
+}
+
+function bindToggles() {
+  $$(".toggle[data-key]").forEach((t) => {
+    const sw = $(".switch", t), key = t.dataset.key;
+    sw.classList.toggle("on", !!+S.cfg[key]);
+    t.onclick = (e) => {
+      e.preventDefault();
+      const v = +S.cfg[key] ? 0 : 1;
+      $$(`.toggle[data-key="${key}"] .switch`).forEach((s) => s.classList.toggle("on", !!v));
+      setVal(key, v);
+      if (key === "useBuild") unitsLockState();
+      if (key === "orderOn") renderOrder();
+      if (key === "nmAskStart") $("#nightmareSteps").innerHTML = nightmareSteps();
+      if (key === "nmMySpots") renderNmSpotsEd();
+      if (key === "lookAhead" || key === "lookAheadExp") lookAheadExpDim();
+      if (key === "stopAfterDefeat") stopDefeatsDim();
+      if (key === "camFine" || key === "camQuick") camFineDim();
+    };
+  });
+  lookAheadExpDim();
+  stopDefeatsDim();
+}
+
+function stopDefeatsDim() {
+  const r = $("#stopDefeatsRow");
+  if (r) r.classList.toggle("dim", !+S.cfg.stopAfterDefeat);
+}
+
+function lookAheadExpDim() {
+  const t = $("#lookAheadExp");
+  if (t) t.classList.toggle("dim", !+S.cfg.lookAhead);
+  const r = $("#lookIgnoreRow");
+  if (r) r.classList.toggle("dim", !+S.cfg.lookAhead || !+S.cfg.lookAheadExp);
+}
+
+const EXP_ROOMS = ["Rare_Chest", "Chest", "Shrine", "Hoard", "Shop", "Boss"];
+function renderLookIgnore() {
+  const el = $("#lookIgnore"); if (!el) return;
+  const raw = S.cfg.lookAheadIgnore == null ? "Hoard,Shop,Boss" : String(S.cfg.lookAheadIgnore);
+  const off = raw.split(",").filter((k) => EXP_ROOMS.includes(k));
+  const name = (k) => (S.roomNames || [])[(S.roomKeys || []).indexOf(k)] || k.replace("_", " ");
+  el.innerHTML = EXP_ROOMS.map((k) => `<button class="chip ${off.includes(k) ? "on" : ""}" data-k="${k}">${icon("ban")}${esc(name(k))}</button>`).join("");
+  el.onclick = (e) => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    const k = c.dataset.k, i = off.indexOf(k);
+    if (i >= 0) off.splice(i, 1); else off.push(k);
+    c.classList.toggle("on", i < 0);
+    setVal("lookAheadIgnore", EXP_ROOMS.filter((x) => off.includes(x)).join(","));
+  };
+  lookAheadExpDim();
+}
+
+function seg(el, items, current, onPick) {
+  el.innerHTML = items.map((t, i) => `<button class="${i === current ? "on" : ""}" data-i="${i}">${esc(t)}</button>`).join("");
+  el.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$("button", el).forEach((x) => x.classList.toggle("on", x === b));
+    onPick(+b.dataset.i);
+  };
+}
+
+function stepper(el, value, min, max, onChange, step = 1) {
+  el.innerHTML = `<button aria-label="Less">${icon("minus")}</button><input type="text" inputmode="numeric" maxlength="${String(max).length + (min < 0 ? 1 : 0)}" value="${value}" aria-label="Value"><button aria-label="More">${icon("plus")}</button>`;
+  const [dn, up] = $$("button", el), out = $("input", el);
+  const set = (v) => { v = Math.max(min, Math.min(max, Math.round(v))); out.value = v; if (v === value) return; value = v; onChange(v); };
+  dn.onclick = () => set(value - step);
+  up.onclick = () => set(value + step);
+  out.oninput = () => { out.value = out.value.replace(min < 0 ? /[^\d-]/g : /\D/g, ""); };
+  const typed = () => { const v = parseInt(out.value, 10); if (isNaN(v)) out.value = value; else set(v); };
+  out.onchange = typed;
+  out.onblur = typed;
+  out.onfocus = () => out.select();
+  out.onkeydown = (e) => {
+    if (e.key === "Enter") { typed(); out.blur(); }
+    else if (e.key === "Escape") { out.value = value; out.blur(); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); set(value + (e.key === "ArrowUp" ? step : -step)); out.select(); }
+  };
+}
+
+const options = (list, sel) => list.map((t, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
+
+function sortable(list, onMove) {
+  list._onMove = onMove;
+  if (list._sortable) return;
+  list._sortable = true;
+  list.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button, .switch")) return;
+    const item = e.target.closest(".item.drag");
+    if (!item || item.parentElement !== list) return;
+    e.preventDefault();
+    const rows = () => [...list.children].filter((c) => c.classList.contains("item"));
+    const from = rows().indexOf(item), startY = e.clientY;
+    let moving = false;
+    const move = (ev) => {
+      if (!moving) { if (Math.abs(ev.clientY - startY) < 4) return; moving = true; item.classList.add("dragging"); list.classList.add("sorting"); }
+      let before = null;
+      for (const o of rows()) {
+        if (o === item) continue;
+        const b = o.getBoundingClientRect();
+        if (ev.clientY < b.top + b.height / 2) { before = o; break; }
+      }
+      if (before !== item.nextElementSibling || (!before && list.lastElementChild !== item))
+        before ? list.insertBefore(item, before) : list.appendChild(item);
+      const lr = list.getBoundingClientRect();
+      if (ev.clientY < lr.top + 24) list.scrollTop -= 10; else if (ev.clientY > lr.bottom - 24) list.scrollTop += 10;
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      if (!moving) return;
+      item.classList.remove("dragging"); list.classList.remove("sorting");
+      list._dragAt = Date.now();
+      const to = rows().indexOf(item);
+      if (to !== from) list._onMove(from, to);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  });
+}
+
+function renderUnits() {
+  builderSlots();
+  seg($("#segPattern"), S.patterns, Math.max(0, S.patterns.indexOf(S.cfg.pattern)), (i) => { setVal("pattern", S.patterns[i]); renderGridEd(); });
+  const PATTERN_TIPS = { Spiral: "Squares outward from the middle", Circle: "Rings around the middle", Grid: "A grid, nearest the middle first",
+    Random: "Random spots around the middle", Line: "Rows, left to right: the middle row first, down to the bottom, then the rows above the middle. Farm units: from the top row down" };
+  $$("#segPattern button").forEach((b) => b.title = PATTERN_TIPS[b.textContent] || "");
+  seg($("#segRetries"), ["Few", "Normal", "Many", "Max"], S.cfg.retries - 1, (i) => setVal("retries", i + 1));
+}
+
+function teamEdit(open) {
+  document.body.classList.toggle("team-edit", open);
+  $("#teamEdit").setAttribute("aria-expanded", open);
+}
+$("#teamEdit").onclick = () => teamEdit(!document.body.classList.contains("team-edit"));
+function renderTeams() {
+  const T = S.teams && S.teams.list && S.teams.list.length ? S.teams : { list: [{ name: "Team 1" }], active: 1 };
+  const act = +T.active || 1, cur = T.list[act - 1] || T.list[0];
+  const tabs = T.list.map((t, i) => `<button class="tteam ${i + 1 === act ? "on" : ""}" data-t="${i + 1}">${esc(t.name)}</button>`).join("")
+    + (T.list.length < 8 ? `<button class="tteam add" data-t="add" aria-label="Add a team" title="Add a team">${icon("plus")}</button>` : "");
+  $$(".teamtabs").forEach((el) => {
+    el.innerHTML = tabs;
+    el.onclick = (e) => {
+      const b = e.target.closest("[data-t]"); if (!b) return;
+      if (b.dataset.t === "add") { send("teamAdd"); teamEdit(true); } else if (+b.dataset.t !== act) send("team", { i: +b.dataset.t });
+    };
+  });
+  $$(".teamrow").forEach((row) => {
+    row.innerHTML = `<span class="lbl">Name</span><input type="text" class="tname" maxlength="20" value="${esc(cur.name)}" aria-label="Team name">
+      ${act > 1 ? `<button class="btn sm" data-k="del">${icon("trash-2")}Delete team</button>` : ""}`;
+    row.onclick = (e) => { if (e.target.closest('button[data-k="del"]')) send("teamDel", { i: act }); };
+    const nm = $(".tname", row);
+    nm.onchange = () => { const v = nm.value.trim(); if (v && v !== cur.name) send("teamSet", { i: act, key: "name", value: v }); else nm.value = cur.name; };
+    nm.onkeydown = (e) => { if (e.key === "Enter") nm.blur(); else if (e.key === "Escape") { nm.value = cur.name; nm.blur(); } };
+  });
+}
+
+const EVERY = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, -1];
+const everyName = (n) => n < 0 ? "turn on Auto" : n ? "again every " + n + (n == 1 ? " wave" : " waves") : "once";
+const BUFF_OPTS = [[20, 0], [25, 0], [30, 0], [35, 0], [40, 0], [45, 0], [60, 0]];
+const buffName = (o) => o[1] ? `Erwin method: 4 copies in pairs, 4 s apart (buff ${o[0]} s)` : `one copy every ${o[0]} s, in turn`;
+const isMoveStep = (st) => st.kind !== "ability" && st.kind !== "buff";
+const isPair = (st) => st.kind === "erwin" || st.kind === "wenda";
+const pairGap = (st) => +st.gap || 4, pairSecs = (st) => +st.secs || 30;
+const pairTimes = (st) => pairGap(st) === 4 && pairSecs(st) === 30 ? "" : `, 2nd after ${pairGap(st)} s, 3rd after ${pairSecs(st)} s`;
+const sideIcon = (st) => icon(st.kind === "buff" ? "sparkles" : "zap");
+
+const slotOf = (slot) => S && S.cfg.slots && S.cfg.slots[(+slot || 0) - 1];
+const isHill = (slot) => { const s = slotOf(slot); return !!(s && +s.hill); };
+const isFarm = (slot) => { const s = slotOf(slot); return !!(s && +s.farm); };
+const stepHill = (st) => st.kind === "place" && (!!+st.hill || isHill(st.slot));
+const stepFarm = (st) => st.kind === "place" && (!!+st.farm || isFarm(st.slot));
+function builderSlots() {
+  const sel = $("#bSlot");
+  if (!sel || !S || !S.cfg.slots) return;
+  const cur = sel.value ? +sel.value : 0;
+  sel.innerHTML = options([1, 2, 3, 4, 5, 6].map((n) => "Slot " + n + (isHill(n) ? " · Hill" : "") + (isFarm(n) ? " · Farm" : "")), cur);
+}
+
+const PRIOS = ["First", "Last", "Strongest", "Weakest", "Closest", "Farthest", "Flying", "Wall Breakers", "Bombers", "Spitters", "Shields"];
+const prioChoices = () => isNightmare() ? [1, 3, 4, 5, 8, 9, 10, 11, 2, 6, 7] : [1, 2, 3, 4, 5, 6, 7];
+const prioName = (n) => PRIOS[(+n || 1) - 1] || "First";
+function stepText(st) {
+  if (st.kind === "prio") return `Set slot ${st.slot}'s targeting to ${prioName(st.prio)}, ` + (+st.units ? `unit ${st.units} only` : "all units");
+  if (st.kind === "auto" && +st.onSlot) return `Chrollo ability: slot ${st.slot} (${+st.units ? `unit ${st.units} only` : "all units"}), then click slot ${st.onSlot}'s unit ${+st.onUnit || 1} (the game removes it)` + (+st.rep ? `, tries again every ${+st.repSecs || 30} s until it works` : "");
+  if (st.kind === "auto" && +st.manual) return `Press E for slot ${st.slot}'s ability ${+st.count || 1} time${+st.count == 1 ? "" : "s"} (Manual), ` + (+st.units ? `unit ${st.units} only` : "all units") + (+st.rep ? `, again every ${+st.repSecs || 30} s until the round ends` : "");
+  if (st.kind === "auto") return `Turn on slot ${st.slot}'s ability (Auto), ` + (+st.units ? `unit ${st.units} only` : "all units");
+  if (st.kind === "wait") return `Wait ${st.count} second${st.count == 1 ? "" : "s"}`;
+  if (st.kind === "hordes") return `Press ${+st.count === 3 ? "Yes" : "Ask"} next to Auto Hordes (Nightmare)`;
+  if (st.kind === "walls") return "Walls on your Wall spots: " + (+st.rep ? `again every ${st.count} s until VICTORY / DEFEAT` : "once") + " (Nightmare)";
+  if (st.kind === "charm") return `Charm ${st.slot}: ` + (+st.rep ? `click every ${st.count} s until VICTORY / DEFEAT` : "click once") + " (Nightmare)";
+  if (st.kind === "yen") return `Wait until you have ${(+st.amount).toLocaleString("en-US")} yen`;
+  if (isPair(st)) return `${st.kind === "wenda" ? "Wenda" : "Erwin"} buff: slot ${st.slot}, 4 copies as in the video` + pairTimes(st) + (st.up == -2 ? ", auto upgrade (the game's)" : st.up ? `, upgrade each ${st.up < 0 ? "to max" : st.up + (st.up == 1 ? " time" : " times")}` : "");
+  if (st.kind === "buff") return `Buff rotation: slot ${st.slot}, ` + (+st.pairs ? `Erwin pairs (4 s apart, buff ${st.secs} s)` : `one copy every ${st.secs} s`);
+  if (st.kind === "ability")
+    return `Wave ${st.wave}: slot ${st.slot}'s ability, ${+st.units ? st.units + (st.units == 1 ? " unit" : " units") : "all units"}`
+      + (+st.every < 0 ? ", switched to Auto from then" : +st.every ? `, again every ${st.every} wave${st.every == 1 ? "" : "s"}` : ", once");
+  const up = st.up == -2 ? "auto upgrade (the game's)" : st.up < 0 ? "to max" : st.up + (st.up == 1 ? " time" : " times");
+  if (st.kind === "place") return `Place slot ${st.slot} ×${st.count}` + (stepHill(st) ? (stepFarm(st) ? " on a hill, outside in" : " on a hill") : stepFarm(st) ? (S.cfg.pattern === "Line" ? " on the farm spots (top row down)" : " on the farm spots (outside in)") : "") + (+st.near ? ` near slot ${st.near}'s unit ${+st.nearUnit || 1}` : "") + (st.up == 0 ? "" : st.up == -2 ? `, ${up}` : `, upgrade each ${up}`);
+  const n = +st.units || 0;
+  if (st.up == -2) return (n ? `Upgrade ${n} unit${n == 1 ? "" : "s"} of slot ${st.slot}` : `Upgrade slot ${st.slot}`) + `: ${up}`;
+  return n ? `Upgrade ${n} unit${n == 1 ? "" : "s"} of slot ${st.slot} ${up}` : `Upgrade slot ${st.slot} ${up}`;
+}
+
+function renderBuild() {
+  const list = S.cfg.build;
+  $("#stepTitle").textContent = "Build order";
+  unitsLockState();
+  const el = $("#steps");
+  const tip = (st) => st.kind === "ability" ? "Fires at its wave, doesn't wait for the steps above"
+    : st.kind === "buff" ? "From the slot's first copy down, doesn't wait for the steps above"
+    : isPair(st) ? `Places the 4 ${st.kind === "wenda" ? "Wendas" : "Erwins"} in its turn, then keeps the 100% buff going all round` : "";
+  if (bEdit >= list.length) endEdit(false);
+  el.innerHTML = list.length ? list.map((st, i) => `
+    <div class="item drag ${isMoveStep(st) && !isPair(st) ? "" : "abil"}${i === bEdit ? " editing" : ""}" data-i="${i}" title="${esc(stepText(st) + (tip(st) ? ". " + tip(st) : "") + (canEdit(st) ? ". Click to edit" : ""))}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${isPair(st) ? icon("sparkles") : isMoveStep(st) ? i + 1 : sideIcon(st)}</span><span class="txt">${esc(stepText(st))}</span>
+      <span class="acts"><button class="del" data-a="del" aria-label="Remove">${icon("x")}</button></span>
+    </div>`).join("")
+    : '<div class="empty">No steps yet. Add the first one below, like "Place slot 1 ×2, upgrade each 2 times".</div>';
+  if (list.some(isMoveStep) && !list.some((st) => isMoveStep(st) && st.up)) el.innerHTML += '<div class="empty warn">Nothing gets upgraded with these steps. To upgrade units you already placed, add an <b>Upgrade</b> step.</div>';
+  el.onclick = (e) => {
+    const b = e.target.closest("button[data-a]");
+    if (!b) {
+      const it = e.target.closest(".item.drag");
+      if (!it || Date.now() - (el._dragAt || 0) < 250) return;
+      const i = +it.dataset.i;
+      if (i === bEdit) return endEdit();
+      return editStep(i);
+    }
+    const d = +b.closest(".item").dataset.i;
+    list.splice(d, 1);
+    if (d === bEdit) endEdit(false); else if (d < bEdit) bEdit--;
+    send("build", { steps: list }); renderBuild();
+  };
+  sortable(el, (from, to) => {
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    if (bEdit === from) bEdit = to; else if (from < bEdit && to >= bEdit) bEdit--; else if (from > bEdit && to <= bEdit && bEdit >= 0) bEdit++;
+    send("build", { steps: list }); renderBuild();
+  });
+}
+
+let bEdit = -1;
+const KIND_IDS = { place: 0, upgrade: 1, auto: 2, wait: 6, prio: 7, hordes: 8, charm: 9, walls: 10 };
+const canEdit = (st) => st.kind in KIND_IDS && (KIND_IDS[st.kind] < 8 || isNightmare());
+function endEdit(redraw = true) {
+  bEdit = -1;
+  $("#bAdd").innerHTML = icon("plus") + "Add step";
+  $("#bCancel").style.display = "none";
+  if (redraw) renderBuild();
+}
+function editStep(i) {
+  const st = S.cfg.build[i];
+  if (!st) return;
+  if (!canEdit(st)) return toast("This step can't be edited here. Remove it and add a new one", "bad");
+  const on = (id, v) => $(id).classList.toggle("on", !!+v);
+  on("#bHill", 0); on("#bFarm", 0); on("#bManual", 0); on("#bChrollo", 0); on("#bRepeat", 0);
+  const k = KIND_IDS[st.kind];
+  if (k === 0) {
+    on("#bHill", st.hill); on("#bFarm", st.farm);
+    $("#bNear").value = +st.near || 0; $("#bNearUnit").value = (+st.nearUnit || 1) - 1;
+  } else if (k === 2) {
+    on("#bManual", +st.manual && !+st.onSlot); on("#bChrollo", st.onSlot); on("#bRepeat", st.rep);
+    if (+st.onSlot) { $("#bOnSlot").value = +st.onSlot; $("#bOnUnit").value = +st.onUnit || 1; }
+    $("#bClicks").value = +st.count || 1; $("#bCharmSecs").value = +st.repSecs || 30;
+  } else if (k === 6) $("#bWait").value = +st.count || 10;
+  else if (k === 8) $("#bHordes").value = +st.count === 3 ? "3" : "2";
+  else if (k === 9 || k === 10) {
+    if (k === 9) $("#bCharm").value = +st.slot || 1;
+    on("#bRepeat", st.rep); $("#bCharmSecs").value = +st.rep ? +st.count || 30 : 30;
+  }
+  bKind = k;
+  builderKinds();
+  $("#bSlot").value = Math.max(0, (+st.slot || 1) - 1);
+  if (k === 0) { $("#bCount").value = Math.max(0, (+st.count || 1) - 1); $("#bUp").value = Math.max(0, S.upValues.indexOf(st.up)); }
+  else if (k === 1) { $("#bCount").value = +st.units || 0; $("#bUp").value = Math.max(0, S.upValues.indexOf(st.up)); }
+  else if (k === 2) $("#bCount").value = +st.units || 0;
+  else if (k === 7) { $("#bCount").value = +st.units || 0; $("#bUp").value = +st.prio || 1; }
+  bEdit = i;
+  $("#bAdd").innerHTML = icon("check") + "Save step " + (i + 1);
+  $("#bCancel").style.display = "";
+  renderBuild();
+}
+
+let bKind = 0;
+function builderKinds() {
+  const ids = [0, 1, 2, 6, 7], names = ["Place", "Upgrade", "Ability", "Wait", "Prio"];
+  if (isNightmare()) { ids.push(8, 9, 10); names.push("Hordes", "Charm", "Walls"); }
+  if (!ids.includes(bKind)) bKind = 0;
+  seg($("#bKind"), names, Math.max(0, ids.indexOf(bKind)), (i) => { bKind = ids[i]; builderState(); });
+  builderState();
+}
+function initBuilder() {
+  builderKinds();
+  $("#bSlot").innerHTML = options([1, 2, 3, 4, 5, 6].map((n) => "Slot " + n), 0);
+  builderSlots();
+  $("#bCount").innerHTML = options(Array.from({ length: S.maxCount || 6 }, (_, i) => String(i + 1)), 0);
+  builderState();
+  $("#bNear").innerHTML = options(["Not near", ...[1, 2, 3, 4, 5, 6].map((n) => "Near slot " + n)], 0);
+  $("#bNearUnit").innerHTML = options(Array.from({ length: 6 }, (_, i) => "unit " + (i + 1)), 0);
+  $("#bNear").onchange = () => builderState();
+  $("#bHill").onclick = () => $("#bHill").classList.toggle("on");
+  $("#bFarm").onclick = () => $("#bFarm").classList.toggle("on");
+  $("#bOnSlot").innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">Click slot ${n}</option>`).join("");
+  $("#bOnUnit").innerHTML = Array.from({ length: S.maxCount || 6 }, (_, i) => `<option value="${i + 1}">unit ${i + 1}${i ? "" : " (first placed)"}</option>`).join("");
+  const keepUnit = () => { const v = $("#bCount").value; builderState(); $("#bCount").value = v; };
+  $("#bManual").onclick = () => { $("#bManual").classList.toggle("on"); $("#bChrollo").classList.remove("on"); keepUnit(); };
+  $("#bChrollo").onclick = () => { $("#bChrollo").classList.toggle("on"); $("#bManual").classList.remove("on"); keepUnit(); };
+  $("#bRepeat").onclick = () => { $("#bRepeat").classList.toggle("on"); keepUnit(); };
+  $("#bCancel").onclick = () => endEdit();
+  const add = (st) => {
+    if (bEdit >= 0 && bEdit < S.cfg.build.length) {
+      const n = bEdit + 1;
+      S.cfg.build[bEdit] = st;
+      endEdit(false);
+      send("build", { steps: S.cfg.build }); renderBuild();
+      if (isMoveStep(st)) buildOn();
+      return toast("Step " + n + " saved");
+    }
+    S.cfg.build.push(st);
+    send("build", { steps: S.cfg.build }); renderBuild();
+    if (isMoveStep(st)) buildOn();
+    const el = $("#steps"); el.scrollTop = el.scrollHeight;
+  };
+  $("#bAdd").onclick = () => {
+    if (bKind === 7) {
+      const p = +$("#bUp").value;
+      add({ kind: "prio", slot: +$("#bSlot").value + 1, count: p, prio: p, up: 0, units: +$("#bCount").value });
+      return;
+    }
+    if (bKind === 8) {
+      add({ kind: "hordes", slot: 1, count: $("#bHordes").value === "3" ? 3 : 2, up: 0, units: 0 });
+      return;
+    }
+    if (bKind === 9) {
+      const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+      if (rep && secs < 1) return toast("Type how many seconds between clicks", "bad");
+      add({ kind: "charm", slot: +$("#bCharm").value || 1, count: rep ? Math.min(3600, secs) : 30, up: 0, units: 0, rep });
+      return;
+    }
+    if (bKind === 10) {
+      if (!nmSpotsGet().Wall.length) return toast("Pick some Wall spots first: ModeConfig > Nightmare > My defense spots", "bad");
+      const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+      if (rep && secs < 1) return toast("Type how many seconds between tries", "bad");
+      add({ kind: "walls", slot: 1, count: rep ? Math.min(3600, secs) : 30, up: 0, units: 0, rep });
+      return;
+    }
+    if (bKind === 6) {
+      const secs = Math.round(+$("#bWait").value || 0);
+      if (secs < 1) return toast("Type how many seconds to wait", "bad");
+      add({ kind: "wait", slot: 1, count: Math.min(3600, secs), up: 0, units: 0 });
+      return;
+    }
+    if (bKind === 2) {
+      if ($("#bChrollo").classList.contains("on")) {
+        const slot = +$("#bSlot").value + 1, units = +$("#bCount").value, onSlot = +$("#bOnSlot").value || 1, onUnit = +$("#bOnUnit").value || 1;
+        if (slot === onSlot && units === onUnit) return toast("Chrollo can't be used on himself. Pick another unit to click", "bad");
+        const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+        if (rep && secs < 1) return toast("Type how many seconds between repeats", "bad");
+        add({ kind: "auto", slot, count: 1, up: 0, units, manual: 1, rep, repSecs: rep ? Math.min(3600, secs) : 30, onSlot, onUnit });
+        return;
+      }
+      if ($("#bManual").classList.contains("on")) {
+        const n = Math.round(+$("#bClicks").value || 0);
+        if (n < 1) return toast("Type how many times to click", "bad");
+        const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+        if (rep && secs < 1) return toast("Type how many seconds between repeats", "bad");
+        add({ kind: "auto", slot: +$("#bSlot").value + 1, count: Math.min(999, n), up: 0, units: +$("#bCount").value, manual: 1, rep, repSecs: rep ? Math.min(3600, secs) : 30 });
+        return;
+      }
+      add({ kind: "auto", slot: +$("#bSlot").value + 1, count: 1, up: 0, units: +$("#bCount").value });
+      return;
+    }
+    if (bKind === 5) {
+      const y = Math.round(+$("#bYen").value || 0);
+      if (y < 1) return toast("Type how much yen to wait for", "bad");
+      add({ kind: "yen", slot: 1, count: 1, up: 0, amount: Math.min(999999, y) });
+      return;
+    }
+    if (bKind >= 3) {
+      const gap = Math.max(1, Math.min(30, Math.round(+$("#bGap").value || 4))), secs = Math.max(10, Math.min(120, Math.round(+$("#bSecs").value || 30)));
+      add({ kind: bKind === 4 ? "wenda" : "erwin", slot: +$("#bSlot").value + 1, count: 4, up: S.upValues[+$("#bUp").value] || 0, secs, gap });
+      return;
+    }
+    if (bKind === 2) {
+      const w = Math.max(1, Math.min(999, Math.round(+$("#bWave").value || 0)));
+      if (!$("#bWave").value) return toast("Pick the wave", "bad");
+      add({ kind: "ability", slot: +$("#bSlot").value + 1, count: 1, up: 0, units: +$("#bCount").value, wave: w, every: EVERY[+$("#bUp").value] });
+      return;
+    }
+    const up = S.upValues[+$("#bUp").value];
+    if (bKind === 1 && up === 0) return toast("Pick how many times to upgrade", "bad");
+    const st = bKind ? { kind: "upgrade", slot: +$("#bSlot").value + 1, count: 1, up, units: +$("#bCount").value }
+      : { kind: "place", slot: +$("#bSlot").value + 1, count: +$("#bCount").value + 1, up, units: 0, hill: $("#bHill").classList.contains("on") ? 1 : 0, farm: $("#bFarm").classList.contains("on") ? 1 : 0, near: +$("#bNear").value, nearUnit: +$("#bNearUnit").value + 1 };
+    const before = S.cfg.build.findIndex((o, j) => j !== bEdit && o.kind === "place" && o.slot === st.slot);
+    if (st.kind === "place" && before >= 0 && !st.near) {
+      const upTxt = up == -2 ? "with the game's Auto" : up < 0 ? "to max" : up ? up + (up == 1 ? " time" : " times") : "";
+      return modal(`Slot ${st.slot} is already placed`,
+        `<p class="muted">Step ${before + 1} already places slot ${st.slot}. A Place step always puts down <b>new</b> units, so this adds ${st.count} more.` +
+        (upTxt ? ` Did you mean to upgrade the ones you placed?</p>` : `</p>`),
+        upTxt ? "Upgrade them " + upTxt : "Place more", () => add(upTxt ? { kind: "upgrade", slot: st.slot, count: 1, up } : st),
+        upTxt ? "Place " + st.count + " more" : "Cancel", upTxt ? () => add(st) : null);
+    }
+    add(st);
+  };
+}
+function builderState() {
+  $("#bX").style.display = bKind ? "none" : "";
+  $$(".place-only").forEach((e) => e.style.display = bKind === 0 ? "" : "none");
+  $$(".auto-only").forEach((e) => e.style.display = bKind === 2 ? "" : "none");
+  $$(".near-only").forEach((e) => e.style.display = bKind === 0 && +$("#bNear").value ? "" : "none");
+  $$(".manual-only").forEach((e) => e.style.display = bKind === 2 && $("#bManual").classList.contains("on") ? "" : "none");
+  const chrollo = bKind === 2 && $("#bChrollo").classList.contains("on");
+  $$(".chrollo-only").forEach((e) => e.style.display = chrollo ? "" : "none");
+  $$(".abil-only").forEach((e) => e.style.display = "none");
+  $$(".wait-only").forEach((e) => e.style.display = bKind === 6 ? "" : "none");
+  $$(".hordes-only").forEach((e) => e.style.display = bKind === 8 ? "" : "none");
+  $$(".charm-only").forEach((e) => e.style.display = bKind === 9 ? "" : "none");
+  $$(".walls-only").forEach((e) => e.style.display = bKind === 10 ? "" : "none");
+  const rpt = bKind === 9 || bKind === 10 || chrollo || bKind === 2 && $("#bManual").classList.contains("on");
+  $("#bRepeat").style.display = rpt ? "" : "none";
+  $$(".charm-rep").forEach((e) => e.style.display = rpt && $("#bRepeat").classList.contains("on") ? "" : "none");
+  $("#bRepeat").title = chrollo ? "Repeat: if the ability doesn't work (on cooldown), tries again every N seconds until it does, then stops, because the game removes the unit it's used on. The build order goes on with the next steps meanwhile. Off: once, in its turn" : bKind === 2 ? "Repeat: presses E now and again every N seconds until the round ends (VICTORY / DEFEAT). The build order doesn't wait here: it goes on with the next steps while the ability keeps being pressed. Off: once, in its turn"
+    : bKind === 10 ? "Repeat: the Walls go on your Wall spots now and again every N seconds until VICTORY or DEFEAT is detected (broken ones get a new Wall; a spot with a Wall still on it is skipped). The build order doesn't wait here. Off: once, in its turn"
+    : "Repeat: the charm is clicked now and again every N seconds until VICTORY or DEFEAT is detected. The build order doesn't wait here: it goes on with the next steps while the charm keeps being clicked. Off: clicked once, in its turn";
+  if (bKind === 10) { const n = nmSpotsGet().Wall.length; $("#bWallsInfo").textContent = n ? `on your ${n} Wall spot${n === 1 ? "" : "s"}` : "no Wall spots yet (ModeConfig > Nightmare > My defense spots)"; }
+  $$(".yen-only").forEach((e) => e.style.display = bKind === 5 ? "" : "none");
+  $$(".pair-only").forEach((e) => e.style.display = bKind === 3 || bKind === 4 ? "" : "none");
+  const prio = bKind === 7;
+  $("#bCount").style.display = bKind >= 3 && !prio ? "none" : "";
+  $("#bSlot").style.display = bKind >= 5 && !prio ? "none" : "";
+  $("#bUp").style.display = (bKind >= 5 || bKind === 2) && !prio ? "none" : "";
+  const max = S.maxCount || 6;
+  $("#bUp").innerHTML = prio ? prioChoices().map((n, i) => `<option value="${n}" ${i ? "" : "selected"}>Target: ${esc(PRIOS[n - 1])}</option>`).join("") : bKind >= 3 ? options(S.upNames, Math.max(0, S.upValues.indexOf(-1)))
+    : bKind === 2 ? options(EVERY.map(everyName), 0) : options(S.upNames, 0);
+  $("#bUp").title = prio ? "What the unit attacks first: the light blue button in its menu (First, Last, Strongest, Weakest, Closest, Farthest, Flying" + (isNightmare() ? "; in Nightmare also Wall Breakers, Bombers, Spitters, Shields)" : ")") : bKind === 4 ? "Wenda buff: the same as Erwin's (players' guides): places 2, switches the 1st one's Auto on, places the 3rd, the 2nd's Auto 4 s after the 1st, places the 4th; then the 3rd's Auto when the 1st buff runs out (30 s), the 4th's 4 s later. From then the game's Auto keeps the 100% buff going. Put all 4 in each other's range (Spots). Each one gets upgraded like this: if the buff drops off after a while, its SPA is off: pick the upgrades that put it where it holds (Fatcobo tested Erwin at 16.1, Wenda at 15 to 15.5; watch the SPA in its menu)"
+    : bKind === 3 ? "Erwin buff (Commander), as in the video: places 2, switches the 1st one's Auto on, places the 3rd, the 2nd's Auto 4 s after the 1st, places the 4th; then the 3rd's Auto when the 1st buff runs out (30 s), the 4th's 4 s later. From then the game's Auto keeps the 100% buff going. Put all 4 in each other's range (Spots). Each one gets upgraded like this: if the buff drops off after a while, its SPA is off: pick the upgrades that put it where it holds (Fatcobo tested Erwin at 16.1, Wenda at 15 to 15.5; watch the SPA in its menu)" : "";
+  $("#bCount").innerHTML = bKind === 2 || prio
+    ? options(["all units", ...Array.from({ length: max }, (_, i) => "unit " + (i + 1) + (i ? "" : " (first placed)"))], 0)
+    : bKind
+    ? options(["all units", ...Array.from({ length: max }, (_, i) => (i + 1) + (i ? " units" : " unit"))], 0)
+    : options(Array.from({ length: max }, (_, i) => String(i + 1)), 0);
+  $("#bCount").title = prio ? "Which of that slot's units gets this targeting: all of them, or only that one (counted in the order they were placed)" : chrollo ? "Which of Chrollo's units uses the ability: that one, or all units = the first one it works for (counted in the order they were placed)" : bKind === 2 ? "Which of that slot's units gets its ability switched to Auto: all of them, or only that one (counted in the order they were placed)" : bKind ? "How many of that slot's units: all, or only the first ones placed" : "How many to place";
+}
+function bigEditor(on) {
+  document.body.classList.toggle("build-full", on);
+  $("#bBig").innerHTML = on ? icon("check") + "Done" : icon("maximize") + "Bigger";
+}
+$("#bBig").onclick = () => bigEditor(!document.body.classList.contains("build-full"));
+
+function renderSpotsPage() {
+  $("#spotMap").innerHTML = S.maps.map((m) => `<option ${m === spotMap ? "selected" : ""}>${esc(m)}</option>`).join("");
+  $("#spotMap").onchange = (e) => { spotMap = e.target.value; send("spots", { map: spotMap }); };
+}
+
+const MODES = ["Dungeon", "Infinity Castle", "Fool's Hunt", "Legend", "Raid", "Portal", "Misty Tower", "Nightmare"];
+const isLegend = () => S.cfg.mode === "Legend";
+const isRaid = () => S.cfg.mode === "Raid";
+const isPortal = () => S.cfg.mode === "Portal";
+const isMistyTower = () => S.cfg.mode === "Misty Tower";
+const isNightmare = () => S.cfg.mode === "Nightmare";
+const isIC = () => S.cfg.mode === "Infinity Castle";
+const isFool = () => S.cfg.mode === "Fool's Hunt";
+const modeLabel = (m) => m === "Fool's Hunt" ? "Summer Hunt" : m === "Portal" ? "Portals" : m;
+const PORTAL_NAMES = ["Sky Portal", "Sky God's Portal", "Shibuya Portal"];
+const portalWhat = () => (S.cfg.portalName || "any portal") + ((+S.cfg.portalTier || 1) > 1 ? " T" + S.cfg.portalTier + "+" : "");
+function portalSteps() {
+  const name = S.cfg.portalName ? `'${S.cfg.portalName}'` : "nothing (all portals)", t = +S.cfg.portalTier || 1;
+  const pick = ["Portals tab", "search " + name, t > 1 ? `first T${t}+ card` : "first card"];
+  const first = ["Lobby: green Items square", "Items", ...pick, "Use", "Open (Friends Only)", "Start", "load map + play"];
+  const next = ["Pick Next Portal", ...pick, "Select", "load map + play", "repeat"];
+  let n = 0;
+  const li = (s) => `<li><b>${++n}</b>${esc(s)}</li>`;
+  return first.map(li).join("") + `<li class="sep">After each round:</li>` + next.map(li).join("");
+}
+function mistyTowerSteps() {
+  const walk = ((+S.cfg.mtWalkMs || 2500) / 1000).toFixed(1);
+  const first = ["Lobby: Play", "Pick Teleport: Misty Village", `hold W ${walk} s to Flutter`, "press E", "View Event Tower", "Start", "Play Here (if asked)", "Open (Friends Only)", "Start", "load map", "zoom in + drag camera down (no straightening)", "play"];
+  const next = +S.cfg.mtLobby ? ["Return to lobby", "back to step 1"]
+    : ["Next Floor (Retry after a defeat)", "load map + play", "repeat"];
+  let n = 0;
+  const li = (s) => `<li><b>${++n}</b>${esc(s)}</li>`;
+  return first.map(li).join("") + `<li class="sep">After each round:</li>` + next.map(li).join("");
+}
+function nightmareSteps() {
+  const surv = !!+S.cfg.nightmareKind, ask = !!+S.cfg.nmAskStart;
+  const walk = +S.cfg.nmWalkMs || 0;
+  const load = ["map loads", ...(walk ? [`walk forward (W ${(walk / 1000).toFixed(1)} s)`] : []), "zoom in + drag camera down", "teleport to spawn"];
+  const play = (s) => [...load, ...(ask ? ["start vote gone: No (Auto Hordes)"] : []), s];
+  const first = surv ? ["Play", "Survival Mode", "Host Lobby", "Start", ...play("play the round")]
+    : ["Play", "Stadium Fight", "Climb Floor (the next floor)", "Start", ...play("play")];
+  const next = surv ? ["click the popups away", "Replay (Victory or Defeat)", ...play("play"), "repeat"] : ["click the popups away", "Next Floor", ...play("play"), "repeat"];
+  const way = ["Play", "Heaven's Stadium", "Go to Floor", "Public Lobby", "wait for the Stadium lobby"];
+  let n = 0;
+  const li = (s) => `<li><b>${++n}</b>${esc(s)}</li>`;
+  return `<li class="sep">From the first lobby:</li>` + way.map(li).join("") + `<li class="sep">In the Stadium lobby:</li>` + first.map(li).join("") + (next.length ? `<li class="sep">After each round:</li>` + next.map(li).join("") : "");
+}
+function pickMode(i) {
+  modeMenu(false);
+  setVal("mode", MODES[i]);
+  renderMode(); renderBuild(); renderCfg(); builderKinds(); if (run) setRun(run);
+}
+function renderMode() {
+  const cur = Math.max(0, MODES.indexOf(S.cfg.mode || "Dungeon"));
+  seg($("#segModeHome"), MODES.map(modeLabel), cur, pickMode);
+  $("#modeCur").textContent = modeLabel(MODES[cur]);
+  seg($("#segUnits"), MODES.map(modeLabel), cur, (i) => { dropMenu("#unitsPick", false); pickMode(i); });
+  $("#unitsCur").textContent = modeLabel(MODES[cur]);
+  const mb = $("#segModeHome");
+  if (!mb.dataset.wheel) {
+    mb.dataset.wheel = "1";
+    mb.addEventListener("wheel", (e) => {
+      if (mb.scrollWidth <= mb.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      mb.scrollLeft += e.deltaY;
+    }, { passive: false });
+  }
+  requestAnimationFrame(() => {
+    const on = $("button.on", mb);
+    if (on && (on.offsetLeft < mb.scrollLeft || on.offsetLeft + on.offsetWidth > mb.scrollLeft + mb.clientWidth))
+      mb.scrollLeft = on.offsetLeft - (mb.clientWidth - on.offsetWidth) / 2;
+  });
+  $("#modeSub").classList.toggle("open", isIC());
+  $("#foolSub").classList.toggle("open", isFool());
+  document.body.classList.toggle("fool-mode", isFool());
+  $("#legendSub").classList.toggle("open", isLegend());
+  $("#raidSub").classList.toggle("open", isRaid());
+  $("#autoChallenge").classList.toggle("dim", isFool());
+  $("#portalSub").classList.toggle("open", isPortal());
+  const pn = $("#portalName");
+  $("#portalNames").innerHTML = PORTAL_NAMES.map((n) => `<option value="${esc(n)}"></option>`).join("");
+  pn.value = S.cfg.portalName ?? "Sky Portal";
+  pn.onchange = () => { setVal("portalName", pn.value.trim().slice(0, 40)); $("#portalSteps").innerHTML = portalSteps(); if (run) setRun(run); };
+  stepper($("#portalTier"), Math.max(1, +S.cfg.portalTier || 1), 1, 15, (v) => { setVal("portalTier", v); $("#portalSteps").innerHTML = portalSteps(); if (run) setRun(run); });
+  $("#portalSteps").innerHTML = portalSteps();
+  $("#mistyTowerSub").classList.toggle("open", isMistyTower());
+  seg($("#segMtEnd"), ["Next Floor / Retry", "Return to lobby"], +S.cfg.mtLobby ? 1 : 0, (i) => { setVal("mtLobby", i); $("#mistyTowerSteps").innerHTML = mistyTowerSteps(); });
+  stepper($("#mtWalkMs"), Math.min(10000, Math.max(500, +S.cfg.mtWalkMs || 2500)), 500, 10000, (v) => { setVal("mtWalkMs", v); $("#mistyTowerSteps").innerHTML = mistyTowerSteps(); }, 100);
+  $("#mistyTowerSteps").innerHTML = mistyTowerSteps();
+  $("#nightmareSub").classList.toggle("open", isNightmare());
+  document.body.classList.toggle("dungeon-mode", (S.cfg.mode || "Dungeon") === "Dungeon");
+  document.body.classList.toggle("nightmare-mode", isNightmare());
+  document.body.classList.toggle("portal-mode", isPortal());
+  document.body.dataset.mode = S.cfg.mode || "Dungeon";
+  const nmSurv = () => document.body.classList.toggle("nm-survival", isNightmare() && !!+S.cfg.nightmareKind);
+  nmSurv();
+  seg($("#segNightmareKind"), ["Stadium Fight", "Survival Mode"], +S.cfg.nightmareKind ? 1 : 0, (i) => { setVal("nightmareKind", i); nmSurv(); $("#nightmareSteps").innerHTML = nightmareSteps(); if (run) setRun(run); });
+  $("#nightmareSteps").innerHTML = nightmareSteps();
+  stepper($("#nmWalkMs"), Math.min(10000, Math.max(0, +S.cfg.nmWalkMs || 0)), 0, 10000, (v) => { setVal("nmWalkMs", v); $("#nightmareSteps").innerHTML = nightmareSteps(); }, 100);
+  const lw = $("#legendWorld"), worlds = S.legendWorlds || ["Magic Hills (Elf Invasion)"];
+  lw.innerHTML = options(worlds, Math.max(0, worlds.indexOf(S.cfg.legendWorld || worlds[0])));
+  lw.onchange = () => { setVal("legendWorld", worlds[+lw.value]); if (run) setRun(run); };
+  const ls = $("#legendStage"), stages = [1, 2, 3, 4, 5, 6].map((n) => "Stage " + n);
+  ls.innerHTML = options(stages, Math.min(5, Math.max(0, (+S.cfg.legendStage || 1) - 1)));
+  ls.onchange = () => { setVal("legendStage", +ls.value + 1); if (run) setRun(run); };
+  const rw = $("#raidWorld"), raidWorlds = S.raidWorlds || ["Sacred Planet"];
+  rw.innerHTML = options(raidWorlds, Math.max(0, raidWorlds.indexOf(S.cfg.raidWorld || "Sacred Planet")));
+  rw.onchange = () => { setVal("raidWorld", raidWorlds[+rw.value]); if (run) setRun(run); };
+  const ra = $("#raidAct"), acts = [1, 2, 3, 4, 5].map((n) => "Raid " + n);
+  ra.innerHTML = options(acts, Math.min(4, Math.max(0, (+S.cfg.raidAct || 1) - 1)));
+  ra.onchange = () => { setVal("raidAct", +ra.value + 1); if (run) setRun(run); };
+  seg($("#segRaidJoin"), ["Play Here", "Find Match"], +S.cfg.raidMatch ? 1 : 0, (i) => setVal("raidMatch", i));
+  seg($("#segFoolJoin"), ["Play Here", "Find Match"], +S.cfg.foolMatch ? 1 : 0, (i) => {
+    setVal("foolMatch", i);
+  });
+  seg($("#segIcDiff"), ["Normal", "Hard"], +S.cfg.icHard ? 1 : 0, (i) => setVal("icHard", i));
+  stepper($("#icStop"), +S.cfg.icStopFloors || 0, 0, 500, (v) => setVal("icStopFloors", v));
+}
+
+const CFG_HAS = ["Dungeon", "Fool's Hunt", "Nightmare"];
+function renderCfg() {
+  if (!$("#segCfg") || !S) return;
+  const i = Math.max(0, MODES.indexOf(S.cfg.mode || "Dungeon"));
+  seg($("#segCfg"), MODES.map(modeLabel), i, (j) => { dropMenu("#cfgPick", false); pickMode(j); });
+  $("#cfgCur").textContent = modeLabel(MODES[i]);
+  const has = CFG_HAS.includes(MODES[i]);
+  $$("#p-dungeon [data-cfg]").forEach((el) => el.classList.toggle("cfg-hide", el.dataset.cfg === "other" ? has : el.dataset.cfg !== MODES[i]));
+  $("#cfgEmptyTitle").textContent = `${modeLabel(MODES[i])} has no settings on this page`;
+}
+
+function renderDungeon() {
+  $("#route").innerHTML = S.cfg.route.map((key, i) => `
+    <div class="route"><span class="num">${i + 1}</span><select data-i="${i}">${options(S.roomNames, Math.max(0, S.roomKeys.indexOf(key)))}</select></div>`).join("");
+  $$("#route select").forEach((sel) => sel.onchange = () => {
+    const i = +sel.dataset.i; S.cfg.route[i] = S.roomKeys[+sel.value];
+    send("route", { i: i + 1, key: S.cfg.route[i] });
+  });
+  renderMode();
+  renderCurses();
+  renderShop();
+  renderLookIgnore();
+  foolSortInit();
+  renderFoolCards();
+  renderCfg();
+  stepper($("#skipWorst"), S.cfg.skipWorst, 0, S.curses.length, (v) => { setVal("skipWorst", v); renderCurses(); });
+  stepper($("#stopDefeats"), +S.cfg.stopDefeats || 1, 1, 99, (v) => setVal("stopDefeats", v));
+  const names = ["Burst", "Armor", "Chaos", "Vamparism", "Frenzy", "Eruption", "Vitality"];
+  const chips = names.map((n) => `<button class="chip ${S.cfg.denyShrine[n] ? "on" : ""}" data-n="${n}" data-tip="${esc(SHRINE_INFO[n])}">${icon("ban")}${n}</button>`);
+  chips.push(`<button class="chip ${S.cfg.denyUnknownShrine ? "on" : ""}" data-k="denyUnknownShrine" data-tip="A shrine whose curse the macro couldn't read">${icon("ban")}Unknown</button>`);
+  chips.push(`<button class="chip ${S.cfg.denyAllShrines ? "on" : ""}" data-k="denyAllShrines" data-tip="Turn down every shrine, whatever its curse">${icon("ban")}Every shrine</button>`);
+  $("#shrines").innerHTML = chips.join("");
+  $("#shrines").onclick = (e) => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    if (c.dataset.n) { const v = S.cfg.denyShrine[c.dataset.n] ? 0 : 1; S.cfg.denyShrine[c.dataset.n] = v; c.classList.toggle("on", !!v); send("deny", { name: c.dataset.n, value: v }); }
+    else { const k = c.dataset.k, v = +S.cfg[k] ? 0 : 1; c.classList.toggle("on", !!v); setVal(k, v); }
+  };
+}
+
+const SHOP_INFO = {
+  "Philosophers Stone": "Turns all current chests into rare chests (rare)", "Mask of Riches": "-50% placement and upgrade cost (rare)",
+  "Golden Mushroom": "-30% placement and upgrade cost", "Golden Branch": "-15% placement and upgrade cost",
+  "Genie Lamp": "+100% chest luck (rare)", "Golden Fishhook": "+40% chest luck", "Fish Hook": "+20% chest luck (Fishhook)",
+  "Shimmering Moon Fragment": "+1 star remnant for each chest you open (rare)", "Celestial Blade": "+777% true damage (rare)",
+  "Archmage's Hat": "+250% magic damage (rare)", "Aures Maul": "Physical damage boost", "Magic Tome": "+100% magic damage",
+  "Solar Cleaver": "+100% physical crit chance (rare)", "Mage Coat": "+50% magic damage", "Reaper Scythe": "+75% boss damage",
+  "Glacial Axe": "-30% enemy speed", "Ninja Belt": "-12% attack cooldown", "Elf Bow": "+50% range", "Bow": "+20% range",
+  "Headsplitter": "+75% physical damage", "Ice Dagger": "-20% enemy speed", "Dagger": "+15% attack",
+  "Stormbringer": "-50% attack cooldown (rare, 1000 coins)", "Nimble Cloak": "-7% attack cooldown",
+  "Axe": "+50% physical crit chance", "Longbow": "+30% range", "Scimitar": "+75% attack", "Sword": "+30% attack", "Speedy Boots": "-20% attack cooldown",
+};
+const SHOP_MAGIC = ["Archmage's Hat", "Magic Tome", "Mage Coat"], SHOP_PHYSICAL = ["Aures Maul", "Solar Cleaver", "Headsplitter", "Axe"];
+const DMG = ["Magic", "Physical", "Both"];
+function renderShop() {
+  const list = S.cfg.shopRank || [], off = S.cfg.shopOff || (S.cfg.shopOff = {}), dmg = S.cfg.dmgType || "Both";
+  const minBox = $("#shopMin");
+  if (document.activeElement !== minBox) minBox.value = Math.max(0, +S.cfg.shopMinCoins || 0);
+  minBox.onchange = () => {
+    const v = Math.max(0, Math.min(99999, Math.round(+minBox.value || 0)));
+    minBox.value = v;
+    if (v !== +S.cfg.shopMinCoins) setVal("shopMinCoins", v);
+  };
+  seg($("#segDmg"), DMG, Math.max(0, DMG.indexOf(dmg)), (i) => { S.cfg.dmgType = DMG[i]; send("set", { key: "dmgType", value: DMG[i] }); renderShop(); });
+  const wrongType = (n) => (dmg === "Magic" && SHOP_PHYSICAL.includes(n)) || (dmg === "Physical" && SHOP_MAGIC.includes(n));
+  const el = $("#shopList");
+  el.innerHTML = list.map((n, i) => {
+    const wrong = wrongType(n), on = !+off[n] && !wrong;
+    return `<div class="item drag tall ${on ? "" : "dim"}" data-i="${i}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span>
+      <span class="txt">${esc(n)}<small>${esc(wrong ? "Not your damage type" : SHOP_INFO[n] || "")}</small></span>
+      <i class="switch ${on ? "on" : ""} ${wrong ? "locked" : ""}" data-n="${esc(n)}" role="switch" aria-checked="${on}" aria-label="Buy ${esc(n)}"></i></div>`;
+  }).join("");
+  el.onclick = (e) => {
+    const sw = e.target.closest(".switch"); if (!sw || sw.classList.contains("locked")) return;
+    const n = sw.dataset.n, v = +off[n] ? 0 : 1;
+    off[n] = v; send("shopOff", { name: n, value: v }); renderShop();
+  };
+  sortable(el, (from, to) => { list.splice(to, 0, list.splice(from, 1)[0]); send("shopRank", { list }); renderShop(); });
+}
+
+const FOOL_DB = [
+  ["shield1", "Enemy Shield I", "Enemy", 30, "+3 enemy shield"],
+  ["shield2", "Enemy Shield II", "Enemy", 70, "+6 enemy shield, +25% secret drop rate"],
+  ["shield3", "Enemy Shield III", "Enemy", 150, "Even more enemy shield, +50% secret drop rate", 1],
+  ["regen1", "Enemy Regen I", "Enemy", 30, "+0.5% enemy regen"],
+  ["regen2", "Enemy Regen II", "Enemy", 70, "More enemy regen, +25% secret drop rate"],
+  ["regen3", "Enemy Regen III", "Enemy", 150, "Even more enemy regen, +50% secret drop rate", 1],
+  ["health1", "Enemy Health I", "Enemy", 30, "+50% enemy health"],
+  ["health2", "Enemy Health II", "Enemy", 70, "+80% enemy health, +25% secret drop rate"],
+  ["health3", "Enemy Health III", "Enemy", 150, "+200% enemy health, +50% secret drop rate"],
+  ["speed1", "Enemy Speed I", "Enemy", 30, "+25% enemy speed"],
+  ["speed2", "Enemy Speed II", "Enemy", 70, "+50% enemy speed, +25% secret drop rate"],
+  ["speed3", "Enemy Speed III", "Enemy", 150, "+100% enemy speed, +50% secret drop rate"],
+  ["resistant1", "Resistant Enemies I", "Enemy", 30, "+50 enemy physical AND magic resist"],
+  ["resistant2", "Resistant Enemies II", "Enemy", 70, "+100 enemy physical AND magic resist"],
+  ["resistant3", "Resistant Enemies III", "Enemy", 150, "+200 enemy physical AND magic resist, +50% secret drop rate"],
+  ["spellproof1", "Spellproof Enemies I", "Enemy", 30, "+75 enemy magic resist"],
+  ["plated1", "Plated Enemies I", "Enemy", 30, "+75 enemy physical resist"],
+  ["plated2", "Plated Enemies II", "Enemy", 70, "+150 enemy physical resist"],
+  ["explosive1", "Explosive Deaths I", "Enemy", 30, "Enemies explode when they die (+6 range)"],
+  ["explosive2", "Explosive Deaths II", "Enemy", 70, "Enemies explode when they die (+12 range), +25% secret drop rate"],
+  ["explosive3", "Explosive Deaths III", "Enemy", 150, "Enemies explode when they die (bigger range), +50% secret drop rate", 1],
+  ["randomcurse1", "Random Curses I", "Enemy", 70, "Gain 2 random tier 1 curses, +25% secret drop rate"],
+  ["randomcurse2", "Random Curses II", "Enemy", 150, "Gain 2 random tier 2 curses, +50% secret drop rate"],
+  ["boss", "Boss Damage", "Enemy", 30, "Bosses get stronger", 1],
+  ["yen1", "Yen I", "Buff", 0, "+3000 yen right away"],
+  ["yen2", "Yen II", "Buff", 0, "+6000 yen right away"],
+  ["attack1", "Attack I", "Buff", 0, "+12% attack for your units"],
+  ["attack2", "Attack II", "Buff", 0, "+25% attack for your units"],
+  ["attack3", "Attack III", "Buff", 0, "+40% attack for your units"],
+  ["range1", "Range I", "Buff", 0, "+15% range for your units"],
+  ["range2", "Range II", "Buff", 0, "+25% range for your units"],
+  ["cooldown1", "Cooldown I", "Buff", 0, "-5% cooldown for your units"],
+  ["cooldown2", "Cooldown II", "Buff", 0, "-10% cooldown for your units", 1],
+  ["cooldown3", "Cooldown III", "Buff", 0, "-15% cooldown for your units"],
+  ["activecd2", "Active Cooldown II", "Buff", 0, "-30% active ability cooldown"],
+  ["doubleatk", "Double Attack, Half Range", "Buff", 0, "Doubles your attack, halves your range"],
+  ["whiteout", "Whiteout", "Blizzard", 100, "+50% enemy health, -15% range"],
+  ["permafrost", "Permafrost", "Blizzard", 50, "+3 enemy shield"],
+  ["bonfire", "Bonfire", "Blizzard", 0, "+75% fire damage taken by enemies"],
+  ["icebreaker", "Ice Breaker", "Blizzard", 0, "+50% boss damage"],
+  ["hailstorm", "Hailstorm", "Blizzard", 50, "Not on a screenshot yet: values are a guess", 1],
+  ["frostbite", "Frostbite", "Blizzard", 50, "Not on a screenshot yet: values are a guess", 1],
+  ["dispel", "Dispel", "Magical", 0, "-110 enemy physical resist"],
+  ["arcanestorm", "Arcane Storm", "Magical", 100, "+50% enemy health, +150 enemy physical resist"],
+  ["arcaneward", "Arcane Ward", "Magical", 50, "+75 enemy physical resist"],
+  ["leyline", "Leyline", "Magical", 0, "-15% cooldown for your units"],
+  ["manasurge", "Mana Surge", "Magical", 0, "+40% magic damage taken by enemies"],
+  ["manashield", "Mana Shield", "Magical", 50, "+3 enemy shield"],
+  ["tidalsurge", "Tidal Surge", "Flooded", 50, "+50% burst enemy speed"],
+  ["risingtide", "Rising Tide", "Flooded", 50, "+50% enemy health"],
+  ["salvage", "Salvage", "Flooded", 0, "+6000 yen"],
+  ["lowtide", "Low Tide", "Flooded", 0, "-25% enemy speed"],
+  ["tsunami", "Tsunami", "Flooded", 100, "+50% enemy speed, +50% enemy health"],
+  ["sandarmor", "Sand Armor", "Sandstorm", 50, "+3 enemy shield"],
+  ["sandblast", "Sandblast", "Sandstorm", 0, "+40% physical damage taken by enemies"],
+  ["buriedtreasure", "Buried Treasure", "Sandstorm", 0, "+6000 yen"],
+  ["clearskies", "Clear Skies", "Sandstorm", 0, "-55 enemy magic resist"],
+  ["dustdevil", "Dust Devil", "Sandstorm", 50, "+40 enemy magic resist"],
+  ["haboob", "Haboob", "Sandstorm", 100, "+50% enemy health, +75 enemy physical resist"],
+  ["rainbarrel", "Rain Barrel", "Rainy", 0, "+6000 yen"],
+  ["washout", "Washout", "Rainy", 50, "+50% enemy health"],
+  ["flashflood", "Flash Flood", "Rainy", 50, "+25% enemy speed"],
+  ["mud", "Mud", "Rainy", 0, "-25% enemy speed"],
+  ["torrent", "Torrent", "Rainy", 100, "+50% enemy speed, +50% enemy health"],
+  ["gale", "Gale", "Windy", 50, "+15% enemy flying chance"],
+  ["updraft", "Updraft", "Windy", 50, "+25% flyers soaring"],
+  ["grounded", "Grounded", "Windy", 0, "-20% enemy flying chance"],
+  ["cyclone", "Cyclone", "Windy", 100, "+30% enemy flying chance, +25% enemy speed"],
+  ["crosswind", "Crosswind", "Windy", 50, "+15% cooldown for your units"],
+  ["phoenix", "Phoenix", "Inferno", 100, "+50% enemy health, +25% enemy speed"],
+  ["cinders", "Cinders", "Inferno", 0, "+50% boss damage"],
+  ["firebreak", "Firebreak", "Inferno", 0, "-30% enemy speed"],
+  ["heatwave", "Heatwave", "Inferno", 50, "+25% enemy speed"],
+  ["scorch", "Scorch", "Inferno", 50, "+15% cooldown for your units"],
+  ["thunderhead", "Thunderhead", "Stormy", 50, "-15% range for your units"],
+  ["squall", "Squall", "Stormy", 50, "+25% enemy speed"],
+  ["eyestorm", "Eye of the Storm", "Stormy", 0, "+25% range for your units"],
+  ["supercell", "Supercell", "Stormy", 100, "+50% enemy health, -15% range"],
+  ["conductor", "Conductor", "Stormy", 0, "+75% storm damage taken by enemies"],
+  ["lightningrod", "Lightning Rod", "Stormy", 0, "-50% lightning strikes"],
+  ["wishingstar", "Wishing Star", "Starfall", 0, "+100% star golem chance"],
+  ["stardust", "Stardust", "Starfall", 0, "+6000 yen"],
+  ["starforged", "Starforged", "Starfall", 50, "+50% secret drop rate, +50% enemy health"],
+  ["doomsday", "Doomsday", "Starfall", 100, "+100% secret drop rate, +100% enemy health"],
+  ["cosmicrays", "Cosmic Rays", "Starfall", 50, "+15% cooldown for your units"],
+];
+const FOOL_CATS = ["Enemy", "Buff", "Blizzard", "Flooded", "Inferno", "Magical", "Rainy", "Sandstorm", "Starfall", "Stormy", "Windy"];
+const FOOL_CAT_NAMES = { Enemy: "Enemy cards", Buff: "Your buffs" };
+const FOOL_INFO = Object.fromEntries(FOOL_DB.map(([k, n, c, p, e, g]) => [k, { name: n, cat: c, pearls: p, info: e, guess: !!g }]));
+const foolBase = (k) => FOOL_INFO[k].name.replace(/\s+(I|II|III)$/, "");
+const foolLvl = (k) => { const m = FOOL_INFO[k].name.match(/\s(I{1,3})$/); return m ? m[1].length : 0; };
+const foolCmp = (a, b) => FOOL_CATS.indexOf(FOOL_INFO[a].cat) - FOOL_CATS.indexOf(FOOL_INFO[b].cat) || FOOL_INFO[b].pearls - FOOL_INFO[a].pearls
+  || foolBase(a).localeCompare(foolBase(b)) || foolLvl(b) - foolLvl(a);
+const FOOL_DEFAULT = FOOL_DB.map((r) => r[0]).sort(foolCmp);
+function foolFix(list) {
+  const out = [], legacy = { shield: ["shield3", "shield2", "shield1"], regen: ["regen3", "regen2", "regen1"], health: ["health3", "health2", "health1"], speed: ["speed3", "speed2", "speed1"],
+    yen: ["yen2", "yen1"], range: ["range2", "range1"], cooldown: ["cooldown3", "cooldown2", "cooldown1"], attack: ["attack3", "attack2", "attack1"], slow: ["firebreak"],
+    explosive: ["explosive3", "explosive2", "explosive1"], resistant: ["resistant3", "resistant2", "resistant1"], spellproof: ["spellproof1"], plated: ["plated2", "plated1"] };
+  for (const k of list || []) for (const v of FOOL_INFO[k] ? [k] : legacy[k] || []) if (!out.includes(v)) out.push(v);
+  for (const k of FOOL_DEFAULT) if (!out.includes(k)) out.push(k);
+  return out;
+}
+let foolFilter = "All";
+function foolSave(list) { S.cfg.foolCards = list; send("foolCards", { list }); renderFoolCards(); }
+function renderFoolCards() {
+  const el = $("#foolCards");
+  if (!el) return;
+  const list = (S.cfg.foolCards = foolFix(S.cfg.foolCards));
+  const shown = list.map((k, i) => [k, i]).filter(([k]) => foolFilter === "All" || FOOL_INFO[k].cat === foolFilter);
+  el.innerHTML = shown.map(([k, i]) => {
+    const c = FOOL_INFO[k], pr = c.pearls ? `<span class="pearl" data-tip="SummerPearls this card gives">+${c.pearls}%</span>` : `<span class="pearl none" data-tip="No SummerPearls">0%</span>`;
+    return `<div class="item drag tall" data-i="${i}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span>
+      <span class="txt">${esc(c.name)}<small>${esc(c.info)}${c.guess ? " (guess)" : ""}</small></span>
+      <span class="ctag cat-${c.cat}">${esc(FOOL_CAT_NAMES[c.cat] || c.cat)}</span>${pr}</div>`;
+  }).join("");
+  const bar = $("#foolFilter");
+  if (bar && !bar._on) {
+    bar._on = true;
+    bar.innerHTML = ["All", ...FOOL_CATS].map((c) => `<button class="chip" data-c="${c}">${esc(FOOL_CAT_NAMES[c] || c)}</button>`).join("");
+    bar.addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; foolFilter = b.dataset.c; renderFoolCards(); });
+  }
+  if (bar) bar.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b.dataset.c === foolFilter));
+  const all = foolFilter === "All";
+  el.classList.toggle("filtered", !all);
+  if (all) sortable(el, (from, to) => { const l = S.cfg.foolCards; l.splice(to, 0, l.splice(from, 1)[0]); foolSave(l); });
+  else el._onMove = () => renderFoolCards();
+}
+function foolSortInit() {
+  const by = (id, fn) => { const b = $(id); if (b && !b._on) { b._on = true; b.addEventListener("click", fn); } };
+  by("#foolSortCat", () => { foolFilter = "All"; foolSave([...S.cfg.foolCards].sort(foolCmp)); });
+  by("#foolSortPearls", () => { foolFilter = "All"; const cur = S.cfg.foolCards; foolSave([...cur].sort((a, b) => FOOL_INFO[b].pearls - FOOL_INFO[a].pearls || cur.indexOf(a) - cur.indexOf(b))); });
+  by("#foolSortReset", () => { foolFilter = "All"; foolSave([...FOOL_DEFAULT]); });
+}
+
+const SHRINE_INFO = {
+  Burst: "Enemies get +100% chance to spawn with the Burst trait. Lasts the rest of the dungeon.",
+  Armor: "Enemies get +100% chance to spawn with the Armor trait. Lasts the rest of the dungeon.",
+  Chaos: "All curses are random. Lasts the rest of the dungeon.",
+  Vamparism: "Enemies regenerate 3% health. Lasts the rest of the dungeon.",
+  Frenzy: "Enemies move 50% faster. Lasts the rest of the dungeon.",
+  Eruption: "Enemies explode further when they die (+24 range). Lasts the rest of the dungeon.",
+  Vitality: "Enemies get +200% health. Lasts the rest of the dungeon.",
+};
+const CURSE_INFO = {
+  Flying: "+20% chance of Flying enemies (Curse of Flight). Lasts the rest of the dungeon",
+  Wind: "Enemies move 25% faster. Lasts the rest of the dungeon",
+  Money: "Curse of Money (-10% hoard money) and Curse of Shopping (+10% shop prices). Lasts the rest of the dungeon",
+  Health: "Enemies have +80% HP ([*] Vitality: +200%). Lasts the rest of the dungeon",
+  Shielding: "Enemies get +3 shield. Lasts the rest of the dungeon",
+  Regen: "Enemies regenerate 1% health. Lasts the rest of the dungeon",
+  Exploding: "Enemies explode further when they die: +12 range ([*] Eruption: +24). Lasts the rest of the dungeon",
+};
+
+function renderCurses() {
+  const rank = S.cfg.curseRank, skip = S.cfg.skipWorst;
+  $("#curses").innerHTML = rank.map((c, i) => `
+    <div class="item drag sm ${i < skip ? "skip" : ""}" data-i="${i}" data-tip="${esc(CURSE_INFO[c] || "")}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span><span class="txt">${esc(c === "Money" ? "Shopping" : c)}</span>
+      ${i < skip ? '<span class="tag">avoided</span>' : ""}
+    </div>`).join("");
+  sortable($("#curses"), (from, to) => { rank.splice(to, 0, rank.splice(from, 1)[0]); send("curses", { list: rank }); renderCurses(); });
+}
+
+const KEYBOARDS = [["Auto", "Auto (detect it)"], ["QWERTY", "QWERTY (English and most others)"], ["AZERTY", "AZERTY (French, Belgian)"],
+  ["QWERTZ", "QWERTZ (German, Swiss, Czech...)"], ["Non-Latin", "Russian, Greek, other non-Latin"]];
+function camFineDim() {
+  const r = $("#camFineTolRow"), q = $("#camQuickRow");
+  if (r) r.classList.toggle("dim", !+S.cfg.camFine || !!+S.cfg.camQuick);
+  if (q) q.classList.toggle("dim", !+S.cfg.camFine);
+}
+
+function renderSettings() {
+  if ($("#camFineTol")) {
+    const tol = Number.isFinite(+S.cfg.camFineTol) && S.cfg.camFineTol !== "" ? +S.cfg.camFineTol : 5;
+    stepper($("#camFineTol"), Math.min(30, Math.max(0, tol)), 0, 30, (v) => setVal("camFineTol", v));
+    camFineDim();
+  }
+  const kb = $("#kbSel");
+  if (kb) {
+    kb.innerHTML = options(KEYBOARDS.map((k) => k[1]), Math.max(0, KEYBOARDS.findIndex((k) => k[0] === (S.cfg.keyboard || "Auto"))));
+    kb.onchange = () => setVal("keyboard", KEYBOARDS[+kb.value][0]);
+  }
+  const spOrder = S.speeds.map((t, i) => i).sort((a, b) => (b === 7) - (a === 7));
+  $("#speed").innerHTML = spOrder.map((i) => `<option value="${i}" ${i === S.cfg.placeSpeed - 1 ? "selected" : ""}>${esc(S.speeds[i])}</option>`).join("");
+  $("#speed").onchange = (e) => setVal("placeSpeed", +e.target.value + 1);
+  seg($("#segPartyRole"), ["Member", "Host"], S.cfg.partyRole === "Host" ? 1 : 0, (i) => setVal("partyRole", i ? "Host" : "Member"));
+  for (const id of ["webhook", "chestHook", "psLink", "partyName", "partyDir"]) {
+    const inp = $("#" + id);
+    inp.value = S.cfg[id] || "";
+    inp.onchange = () => setVal(id, inp.value.trim());
+  }
+  renderHookMore();
+  renderGridEd();
+  renderNmSpotsEd();
+}
+
+const BOX_DEF = [180, 150, 600, 450], BOX_LIM = [30, 90, 770, 540], BOX_MIN = 60;
+const NOPLACE = [[13, 9, 205, 59], [621, 11, 783, 55], [642, 56, 794, 136], [204, 509, 595, 575], [77, 533, 137, 593], [6, 553, 49, 595], [755, 278, 792, 325]];
+const CUT_MIN = 20;
+function placeCut() {
+  const f = String(S.cfg.placeCut || "").split(",").map(Number);
+  return f.length === 4 && f.every(Number.isFinite) ? f : null;
+}
+function fitCut(c, b) {
+  if (!c) return null;
+  let w = Math.min(c[2] - c[0], b[2] - b[0]), h = Math.min(c[3] - c[1], b[3] - b[1]);
+  w = Math.max(CUT_MIN, w); h = Math.max(CUT_MIN, h);
+  const x1 = Math.max(b[0], Math.min(b[2] - w, c[0])), y1 = Math.max(b[1], Math.min(b[3] - h, c[1]));
+  return [x1, y1, x1 + w, y1 + h];
+}
+const inCut = (c, x, y) => c && x >= c[0] && x <= c[2] && y >= c[1] && y <= c[3];
+function placeBox() {
+  const f = String(S.cfg.placeBox || "").split(",").map(Number);
+  return f.length === 4 && f.every(Number.isFinite) ? f : BOX_DEF.slice();
+}
+function farmSpot() {
+  const f = String(S.cfg.farmSpot || "").split(",").map(Number);
+  return f.length === 2 && f.every(Number.isFinite) ? f : null;
+}
+const FARM_MIN = 40;
+function farmBox() {
+  const f = String(S.cfg.farmBox || "").split(",").map(Number);
+  return f.length === 4 && f.every(Number.isFinite) ? f : null;
+}
+function farmBoxSpots(f) {
+  if (!f) return [];
+  const pts = [], mx = (f[0] + f[2]) / 2, my = (f[1] + f[3]) / 2;
+  for (let y = f[1] + 15; y <= f[3] - 5; y += 30) for (let x = f[0] + 15; x <= f[2] - 5; x += 30) pts.push([Math.round(x), Math.round(y)]);
+  const noPlace = (x, y) => NOPLACE.some((z) => x >= z[0] - 6 && x <= z[2] + 6 && y >= z[1] - 6 && y <= z[3] + 6);
+  return pts.filter(([x, y]) => !noPlace(x, y) && !(x < 295 && y < 120)).sort((a, b) => ((a[0] - mx) ** 2 + (a[1] - my) ** 2) - ((b[0] - mx) ** 2 + (b[1] - my) ** 2));
+}
+function patternSpots(b, name) {
+  let pts = [];
+  const cx = 390, cy = 300;
+  if (name === "Grid" || name === "Line") {
+    const rows = []; for (let y = b[1]; y <= b[3]; y += 30) rows.push(y);
+    if (name === "Line") { const m = Math.floor((rows.length + 1) / 2) - 1; rows.splice(0, rows.length, ...rows.slice(m), ...rows.slice(0, m).reverse()); }
+    for (const y of rows) for (let x = b[0]; x <= b[2]; x += 30) pts.push([x, y]);
+  } else {
+    if (name === "Circle") for (const r of [45, 90, 135, 180]) { const n = r === 45 ? 8 : 16; for (let i = 0; i < n; i++) pts.push([Math.round(cx + r * Math.cos(i * 6.283185 / n)), Math.round(cy + r * Math.sin(i * 6.283185 / n))]); }
+    else if (name === "Random") for (let i = 0; i < 400 && pts.length < 45; i++) { const p = [cx - 200 + Math.random() * 400, cy - 150 + Math.random() * 300]; if (pts.every((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= 1600)) pts.push(p); }
+    else { const d = [[1, 0], [0, 1], [-1, 0], [0, -1]]; let x = cx, y = cy, len = 1, dir = 0; pts.push([x, y]); while (pts.length < 81) { for (let k = 0; k < 2; k++) { for (let j = 0; j < len; j++) { x += d[dir][0] * 40; y += d[dir][1] * 40; pts.push([x, y]); } dir = (dir + 1) % 4; } len++; } }
+    const sx = (b[2] - b[0]) / 420, sy = (b[3] - b[1]) / 300, mx = (b[0] + b[2]) / 2, my = (b[1] + b[3]) / 2;
+    pts = pts.map(([x, y]) => [Math.round(mx + (x - cx) * sx), Math.round(my + (y - cy) * sy)]);
+  }
+  const noPlace = (x, y) => NOPLACE.some((z) => x >= z[0] - 6 && x <= z[2] + 6 && y >= z[1] - 6 && y <= z[3] + 6);
+  return pts.filter(([x, y]) => !(x < 30 || x > 770 || y < 90 || y > 540) && !(x < 295 && y < 120) && !noPlace(x, y)
+    && !(x >= 655 && y >= 135 && y <= 260) && !(x >= 735 && y >= 260 && y <= 340));
+}
+function renderGridEd() {
+  const ed = $("#gridEd");
+  if (!ed || !S) return;
+  let b = placeBox(), c = fitCut(placeCut(), b);
+  const pc = (v, of) => (v / of * 100).toFixed(3) + "%";
+  ed.innerHTML = (S.gridBg ? `<img src="${esc(S.gridBg)}" alt="" draggable="false">` : '<div class="ge-empty">Press Game picture while you\'re in a stage to see the map here</div>')
+    + NOPLACE.map((z) => `<div class="nz" style="left:${pc(z[0], 800)};top:${pc(z[1], 600)};width:${pc(z[2] - z[0], 800)};height:${pc(z[3] - z[1], 600)}"></div>`).join("")
+    + '<svg viewBox="0 0 800 600" preserveAspectRatio="none"></svg><div id="gridBox"><span>Units</span><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>'
+    + '<div id="gridCut"><span>No units</span><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>'
+    + '<div id="gridFarm"><span>Farm</span><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>';
+  const svg = $("svg", ed), box = $("#gridBox", ed), cut = $("#gridCut", ed), farm = $("#gridFarm", ed);
+  let fb = farmBox();
+  const draw = () => {
+    box.style.left = pc(b[0], 800); box.style.top = pc(b[1], 600);
+    box.style.width = pc(b[2] - b[0], 800); box.style.height = pc(b[3] - b[1], 600);
+    cut.style.display = c ? "" : "none";
+    if (c) { cut.style.left = pc(c[0], 800); cut.style.top = pc(c[1], 600); cut.style.width = pc(c[2] - c[0], 800); cut.style.height = pc(c[3] - c[1], 600); }
+    $("#gridCutBtn").innerHTML = c ? '<svg class="i" data-icon="x"></svg>Remove restricted area' : '<svg class="i" data-icon="square"></svg>Add restricted area';
+    fillIcons($("#gridCutBtn"));
+    farm.style.display = fb ? "" : "none";
+    if (fb) { farm.style.left = pc(fb[0], 800); farm.style.top = pc(fb[1], 600); farm.style.width = pc(fb[2] - fb[0], 800); farm.style.height = pc(fb[3] - fb[1], 600); }
+    $("#gridFarmBtn").innerHTML = fb ? '<svg class="i" data-icon="x"></svg>Remove farm area' : '<svg class="i" data-icon="square"></svg>Add farm area';
+    fillIcons($("#gridFarmBtn"));
+    const fPts = farmBoxSpots(fb);
+    const pts = patternSpots(b, S.cfg.pattern).filter(([x, y]) => !inCut(c, x, y) && !inCut(fb, x, y)), fs = farmSpot();
+    svg.innerHTML = pts.map(([x, y], i) => fs && x === fs[0] && y === fs[1] ? "" : `<circle cx="${x}" cy="${y}" r="${i ? 3 : 6}" style="fill:${i ? "#fff" : "#ffd60a"};stroke:#000;stroke-width:${i ? 1.2 : 2}"/>`).join("")
+      + fPts.map(([x, y]) => fs && x === fs[0] && y === fs[1] ? "" : `<circle cx="${x}" cy="${y}" r="3" style="fill:#4ade80;stroke:#000;stroke-width:1.2"/>`).join("")
+      + (fs ? `<circle cx="${fs[0]}" cy="${fs[1]}" r="6" style="fill:#22c55e;stroke:rgba(0,0,0,.7);stroke-width:1.5"/>` : "");
+    lastPts = pts.concat(fPts);
+    ["#gridX1", "#gridY1", "#gridX2", "#gridY2"].forEach((id, i) => { const el = $(id); if (el && document.activeElement !== el) el.value = b[i]; });
+    const def = b.every((v, i) => v === BOX_DEF[i]);
+    $("#gridTxt").textContent = `x ${b[0]}–${b[2]}, y ${b[1]}–${b[3]}${def ? " (default)" : ""}${c ? ` · no units in x ${c[0]}–${c[2]}, y ${c[1]}–${c[3]}` : ""} · ${pts.length} spots with ${S.cfg.pattern}${S.cfg.pattern === "Random" ? " (a sample)" : ""} · ${fs ? `Farm spot ${fs[0]}, ${fs[1]} (green)` : "click a dot to make it the Farm spot"}${fb ? ` · farm area x ${fb[0]}–${fb[2]}, y ${fb[1]}–${fb[3]} (${fPts.length} spots)` : ""}`;
+  };
+  let lastPts = [];
+  const pickFarm = (ev) => {
+    const r = ed.getBoundingClientRect(), x = (ev.clientX - r.left) * 800 / r.width, y = (ev.clientY - r.top) * 600 / r.height, fs = farmSpot();
+    if (fs && (fs[0] - x) ** 2 + (fs[1] - y) ** 2 <= 144) { setVal("farmSpot", ""); toast("Farm spot removed", "good"); draw(); return; }
+    let best = null, bd = 144;
+    for (const p of lastPts) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d <= bd) bd = d, best = p; }
+    if (!best) return;
+    setVal("farmSpot", best.join(","));
+    toast(`Farm spot set to ${best[0]}, ${best[1]}: your Farm unit is placed there first`, "good");
+    draw();
+  };
+  draw();
+  ["#gridX1", "#gridY1", "#gridX2", "#gridY2"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.onchange = () => {
+      const v = ["#gridX1", "#gridY1", "#gridX2", "#gridY2"].map((q, i) => { const n = Math.round(+$(q).value); return Number.isFinite(n) && $(q).value !== "" ? n : b[i]; });
+      let [x1, y1, x2, y2] = [Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3])];
+      x1 = Math.max(BOX_LIM[0], Math.min(BOX_LIM[2] - BOX_MIN, x1)); y1 = Math.max(BOX_LIM[1], Math.min(BOX_LIM[3] - BOX_MIN, y1));
+      x2 = Math.min(BOX_LIM[2], Math.max(x1 + BOX_MIN, x2)); y2 = Math.min(BOX_LIM[3], Math.max(y1 + BOX_MIN, y2));
+      const nb = [x1, y1, x2, y2], changed = nb.some((n, i) => n !== b[i]);
+      b = nb;
+      if (c) { const nc = fitCut(c, b); if (nc.some((n, i) => n !== c[i])) { c = nc; setVal("placeCut", c.join(",")); } }
+      if (changed) { setVal("placeBox", b.every((n, i) => n === BOX_DEF[i]) ? "" : b.join(",")); renderBoxSaves(); }
+      el.blur(); draw();
+    };
+    el.onkeydown = (e) => { if (e.key === "Enter") el.onchange(); };
+  });
+  ed.onclick = (e) => { if (e.target === ed) pickFarm(e); };
+  box.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const mode = e.target.matches("i") ? e.target.className : "move", start = b.slice(), cStart = c && c.slice(), r = ed.getBoundingClientRect();
+    const k = 800 / r.width, x0 = e.clientX, y0 = e.clientY;
+    let moved = false;
+    box.setPointerCapture(e.pointerId);
+    box.onpointermove = (ev) => {
+      if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return;
+      moved = true;
+      const dx = Math.round((ev.clientX - x0) * k), dy = Math.round((ev.clientY - y0) * k);
+      let [x1, y1, x2, y2] = start;
+      if (mode === "move") {
+        const w = x2 - x1, h = y2 - y1;
+        x1 = Math.max(BOX_LIM[0], Math.min(BOX_LIM[2] - w, x1 + dx)); y1 = Math.max(BOX_LIM[1], Math.min(BOX_LIM[3] - h, y1 + dy));
+        x2 = x1 + w; y2 = y1 + h;
+      } else {
+        if (mode.includes("w")) x1 = Math.max(BOX_LIM[0], Math.min(x2 - BOX_MIN, x1 + dx));
+        if (mode.includes("e")) x2 = Math.min(BOX_LIM[2], Math.max(x1 + BOX_MIN, x2 + dx));
+        if (mode.includes("n")) y1 = Math.max(BOX_LIM[1], Math.min(y2 - BOX_MIN, y1 + dy));
+        if (mode.includes("s")) y2 = Math.min(BOX_LIM[3], Math.max(y1 + BOX_MIN, y2 + dy));
+      }
+      b = [x1, y1, x2, y2];
+      if (cStart) {
+        const mx = mode === "move" ? x1 - start[0] : 0, my = mode === "move" ? y1 - start[1] : 0;
+        c = fitCut([cStart[0] + mx, cStart[1] + my, cStart[2] + mx, cStart[3] + my], b);
+      }
+      draw();
+    };
+    box.onpointerup = box.onpointercancel = (ev) => {
+      box.onpointermove = box.onpointerup = box.onpointercancel = null;
+      if (!moved && ev.type === "pointerup" && mode === "move") { pickFarm(ev); return; }
+      if (b.some((v, i) => v !== start[i])) setVal("placeBox", b.every((v, i) => v === BOX_DEF[i]) ? "" : b.join(","));
+      if (c && cStart && c.some((v, i) => v !== cStart[i])) setVal("placeCut", c.join(","));
+      renderBoxSaves();
+    };
+  };
+  cut.onpointerdown = (e) => {
+    if (e.button !== 0 || !c) return;
+    e.preventDefault(); e.stopPropagation();
+    const mode = e.target.matches("i") ? e.target.className : "move", start = c.slice(), r = ed.getBoundingClientRect();
+    const k = 800 / r.width, x0 = e.clientX, y0 = e.clientY;
+    cut.setPointerCapture(e.pointerId);
+    cut.onpointermove = (ev) => {
+      const dx = Math.round((ev.clientX - x0) * k), dy = Math.round((ev.clientY - y0) * k);
+      let [x1, y1, x2, y2] = start;
+      if (mode === "move") {
+        const w = x2 - x1, h = y2 - y1;
+        x1 = Math.max(b[0], Math.min(b[2] - w, x1 + dx)); y1 = Math.max(b[1], Math.min(b[3] - h, y1 + dy));
+        x2 = x1 + w; y2 = y1 + h;
+      } else {
+        if (mode.includes("w")) x1 = Math.max(b[0], Math.min(x2 - CUT_MIN, x1 + dx));
+        if (mode.includes("e")) x2 = Math.min(b[2], Math.max(x1 + CUT_MIN, x2 + dx));
+        if (mode.includes("n")) y1 = Math.max(b[1], Math.min(y2 - CUT_MIN, y1 + dy));
+        if (mode.includes("s")) y2 = Math.min(b[3], Math.max(y1 + CUT_MIN, y2 + dy));
+      }
+      c = [x1, y1, x2, y2]; draw();
+    };
+    cut.onpointerup = cut.onpointercancel = () => {
+      cut.onpointermove = cut.onpointerup = cut.onpointercancel = null;
+      if (c.some((v, i) => v !== start[i])) setVal("placeCut", c.join(","));
+    };
+  };
+  farm.onpointerdown = (e) => {
+    if (e.button !== 0 || !fb) return;
+    e.preventDefault(); e.stopPropagation();
+    const mode = e.target.matches("i") ? e.target.className : "move", start = fb.slice(), r = ed.getBoundingClientRect();
+    const k = 800 / r.width, x0 = e.clientX, y0 = e.clientY;
+    let moved = false;
+    farm.setPointerCapture(e.pointerId);
+    farm.onpointermove = (ev) => {
+      if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return;
+      moved = true;
+      const dx = Math.round((ev.clientX - x0) * k), dy = Math.round((ev.clientY - y0) * k);
+      let [x1, y1, x2, y2] = start;
+      if (mode === "move") {
+        const w = x2 - x1, h = y2 - y1;
+        x1 = Math.max(BOX_LIM[0], Math.min(BOX_LIM[2] - w, x1 + dx)); y1 = Math.max(BOX_LIM[1], Math.min(BOX_LIM[3] - h, y1 + dy));
+        x2 = x1 + w; y2 = y1 + h;
+      } else {
+        if (mode.includes("w")) x1 = Math.max(BOX_LIM[0], Math.min(x2 - FARM_MIN, x1 + dx));
+        if (mode.includes("e")) x2 = Math.min(BOX_LIM[2], Math.max(x1 + FARM_MIN, x2 + dx));
+        if (mode.includes("n")) y1 = Math.max(BOX_LIM[1], Math.min(y2 - FARM_MIN, y1 + dy));
+        if (mode.includes("s")) y2 = Math.min(BOX_LIM[3], Math.max(y1 + FARM_MIN, y2 + dy));
+      }
+      fb = [x1, y1, x2, y2]; draw();
+    };
+    farm.onpointerup = farm.onpointercancel = (ev) => {
+      farm.onpointermove = farm.onpointerup = farm.onpointercancel = null;
+      if (!moved && ev.type === "pointerup" && mode === "move") { pickFarm(ev); return; }
+      if (fb.some((v, i) => v !== start[i])) setVal("farmBox", fb.join(","));
+    };
+  };
+  $("#gridFarmBtn").onclick = () => {
+    if (fb) { setVal("farmBox", ""); toast("Farm area removed", "good"); }
+    else {
+      const w = 120, h = 90, x1 = Math.max(BOX_LIM[0], Math.min(BOX_LIM[2] - w, b[0])), y1 = Math.max(BOX_LIM[1], Math.min(BOX_LIM[3] - h, b[1]));
+      setVal("farmBox", [x1, y1, x1 + w, y1 + h].join(","));
+      toast("Farm area added: drag the green box where your Farm units should go", "good");
+    }
+    renderGridEd();
+  };
+  $("#gridCutBtn").onclick = () => {
+    if (c) { setVal("placeCut", ""); toast("Restricted area removed", "good"); }
+    else {
+      const w = Math.max(CUT_MIN, Math.round((b[2] - b[0]) / 3)), h = Math.max(CUT_MIN, Math.round((b[3] - b[1]) / 3));
+      const x1 = Math.round((b[0] + b[2] - w) / 2), y1 = Math.round((b[1] + b[3] - h) / 2);
+      setVal("placeCut", [x1, y1, x1 + w, y1 + h].join(","));
+      toast("Restricted area added: drag it where no units should go", "good");
+    }
+    renderGridEd();
+  };
+  $("#gridReset").onclick = () => { setVal("placeBox", ""); if (c) setVal("placeCut", fitCut(c, BOX_DEF).join(",")); renderGridEd(); toast("Placing area back to the default", "good"); };
+  renderBoxSaves();
+  $("#gridShot").onclick = () => send("gridShot");
+}
+
+let heroTimers = [], heroTimerTick = 0;
+function renderHeroTimers() {
+  const el = $("#heroTimers"); if (!el) return;
+  if (!heroTimers.length) { el.hidden = true; el.innerHTML = ""; clearInterval(heroTimerTick); heroTimerTick = 0; return; }
+  const now = Date.now();
+  el.hidden = false;
+  el.innerHTML = heroTimers.map((t) => {
+    const left = Math.ceil((t.due - now) / 1000), p = t.gap ? Math.min(100, Math.max(0, 100 - (t.due - now) / t.gap * 100)) : 0;
+    const txt = left > 0 ? (left >= 60 ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : left + " s") : "due";
+    return `<span class="tmr${left > 0 ? "" : " due"}" title="${esc(t.name)}: every ${Math.round(t.gap / 1000)} s until VICTORY / DEFEAT, done ${t.n} time${t.n === 1 ? "" : "s"} so far${left > 0 ? "" : ". Due: it goes as soon as nothing is held and no menu is open"}">${esc(t.name)} <b>${txt}</b><i style="--p:${p.toFixed(1)}%"></i></span>`;
+  }).join("");
+  if (!heroTimerTick) heroTimerTick = setInterval(renderHeroTimers, 250);
+}
+
+const NM_SPOT_ITEMS = ["Wall", "Decoy", "Landmine", "Cannon", "Gummy", "Sniper Tower"];
+const NM_SPOT_COL = ["#f8fafc", "#f472b6", "#facc15", "#fb923c", "#4ade80", "#60a5fa"];
+const NM_SPOT_MAX = 20, NM_TURNS = 4, NM_SETUP_MAX = 20;
+const NM_TURN_ITEMS = ["Cannon", "Gummy"];
+const nmTurns = (n) => NM_TURN_ITEMS.includes(n);
+const NM_SETUP_COL = ["#a78bfa", "#f87171", "#34d399", "#fbbf24", "#38bdf8", "#e879f9", "#a3e635", "#fb7185"];
+let nmSpotItem = 0, nmHandRot = 0, nmOver = null, nmPtr = null, nmSel = -1;
+const nmOverlays = new Set();
+function nmSpotsParse(txt) {
+  const out = {};
+  NM_SPOT_ITEMS.forEach((n) => (out[n] = []));
+  String(txt || "").split("|").forEach((e) => {
+    const i = e.indexOf("="); if (i < 1) return;
+    const n = e.slice(0, i); if (!out[n]) return;
+    out[n] = e.slice(i + 1).split(";").map((p) => p.split(",").map(Number))
+      .filter((p) => (p.length === 2 || p.length === 3) && p.every(Number.isFinite))
+      .map((p) => [p[0], p[1], nmTurns(n) ? ((Math.round(p[2] || 0) % NM_TURNS) + NM_TURNS) % NM_TURNS : 0]);
+  });
+  return out;
+}
+const nmSpotsText = (all) => NM_SPOT_ITEMS.filter((n) => all[n].length)
+  .map((n) => n + "=" + all[n].map(([x, y, r]) => x + "," + y + (r ? "," + r : "")).join(";")).join("|");
+const nmSpotsGet = () => nmSpotsParse(S.cfg.nmSpots);
+const nmSpotsSave = (all) => setVal("nmSpots", nmSpotsText(all));
+function nmSetups() {
+  return String(S.cfg.nmSpotSaves || "").split("~").map((e) => {
+    const i = e.indexOf(":"); if (i < 1) return null;
+    const txt = nmSpotsText(nmSpotsParse(e.slice(i + 1)));
+    return txt ? { name: e.slice(0, i), txt } : null;
+  }).filter(Boolean);
+}
+const nmSetupsSave = (list) => setVal("nmSpotSaves", list.map((s) => s.name + ":" + s.txt).join("~"));
+const nmSetupCode = (txt, name) => `AA spots${name ? " (" + name.replace(/[()~:|=,;]/g, " ").replace(/\s+/g, " ").trim() + ")" : ""}: ${txt}`;
+function nmSetupFromCode(code) {
+  const m = /aa spots\s*(?:\(([^)]*)\))?\s*:\s*(.*)/i.exec(String(code || "").replace(/\s*[\r\n]+\s*/g, " "));
+  if (!m) return null;
+  const all = nmSpotsParse(m[2].trim());
+  NM_SPOT_ITEMS.forEach((n) => (all[n] = all[n].slice(0, NM_SPOT_MAX).map(([x, y, r]) =>
+    [Math.max(0, Math.min(800, Math.round(x))), Math.max(0, Math.min(600, Math.round(y))), r])));
+  const txt = nmSpotsText(all);
+  return txt ? { name: (m[1] || "").replace(/[~:|=,;]/g, " ").trim().slice(0, 24), txt, all } : null;
+}
+const nmTurnTxt = (r) => (r ? ` · turned ${r * 90}° counter-clockwise` : "");
+
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() !== "r" || e.ctrlKey || e.altKey || e.metaKey || !nmOver || !S) return;
+  if (e.target.closest && e.target.closest("input, textarea, select")) return;
+  const ed = $("#nmSpotsEd"); if (!ed || !ed.offsetParent) return;
+  e.preventDefault();
+  const d = e.shiftKey ? -1 : 1, all = nmSpotsGet(), cur = NM_SPOT_ITEMS[nmSpotItem];
+  if (!nmTurns(cur)) return toast(`Only the ${NM_TURN_ITEMS.join(" and ")} turn. The ${cur} always goes down straight`, "bad");
+  const j = nmOver.j >= 0 ? nmOver.j : nmSel;
+  if (nmOver.j >= 0 && all[cur][j]) {
+    all[cur][j][2] = (all[cur][j][2] + d + NM_TURNS) % NM_TURNS; nmSel = j;
+    nmSpotsSave(all); renderNmSpotsEd();
+  } else {
+    nmHandRot = (nmHandRot + d + NM_TURNS) % NM_TURNS; renderNmSpotsEd();
+  }
+});
+
+function renderNmSetups() {
+  const sel = $("#nmSetupSel"), ov = $("#nmOverlay");
+  if (!sel || !S) return;
+  const list = nmSetups(), now = nmSpotsText(nmSpotsGet());
+  [...nmOverlays].forEach((n) => { if (!list.some((s) => s.name === n)) nmOverlays.delete(n); });
+  const cur = list.findIndex((s) => s.txt === now);
+  sel.innerHTML = `<option value="-1" ${cur < 0 ? "selected" : ""}>${list.length ? "Saved setups…" : "No saved setups yet"}</option>`
+    + list.map((s, i) => {
+      const a = nmSpotsParse(s.txt), n = NM_SPOT_ITEMS.reduce((t, k) => t + a[k].length, 0);
+      return `<option value="${i}" ${i === cur ? "selected" : ""}>${esc(s.name)} (${n} spot${n === 1 ? "" : "s"})</option>`;
+    }).join("");
+  sel.onchange = () => {
+    const s = nmSetups()[+sel.value]; if (!s) return;
+    setVal("nmSpots", s.txt); nmSel = -1; renderNmSpotsEd(); toast(`Setup "${s.name}" loaded`, "good");
+  };
+  ov.innerHTML = list.length ? `<span class="lbl">Overlay</span>` + list.map((s, i) =>
+    `<button class="chip ${nmOverlays.has(s.name) ? "on" : ""}" data-i="${i}" style="--c:${NM_SETUP_COL[i % NM_SETUP_COL.length]}" title="Show ${esc(s.name)}'s spots as rings">${esc(s.name)}</button>`).join("") : "";
+  ov.onclick = (e) => {
+    const b = e.target.closest("button.chip"); if (!b) return;
+    const s = nmSetups()[+b.dataset.i]; if (!s) return;
+    if (nmOverlays.has(s.name)) nmOverlays.delete(s.name); else nmOverlays.add(s.name);
+    renderNmSpotsEd();
+  };
+  $("#nmSetupSave").onclick = () => {
+    if (!now) return toast("Pick some spots first, then save them as a setup", "bad");
+    modal("Save this setup", `<p class="sub">Give it a name. A name you already have is replaced.</p>
+      <input type="text" id="nmSetupName" maxlength="24" style="width:100%" placeholder="e.g. Floor 40 funnel" value="${cur >= 0 ? esc(list[cur].name) : ""}">`, "Save", (m) => {
+      const name = $("#nmSetupName", m).value.replace(/[~:|=,;]/g, " ").trim().slice(0, 24);
+      if (!name) { toast("Type a name for it", "bad"); return false; }
+      const all = nmSetups(), at = all.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
+      if (at >= 0) all[at] = { name, txt: now };
+      else if (all.length >= NM_SETUP_MAX) { toast(`You have ${NM_SETUP_MAX} saved setups: delete one first`, "bad"); return false; }
+      else all.push({ name, txt: now });
+      nmSetupsSave(all); renderNmSetups(); toast(`Setup "${name}" saved`, "good");
+    });
+    setTimeout(() => { const i = $("#nmSetupName"); if (i) { i.focus(); i.select(); } }, 30);
+  };
+  $("#nmSetupCopy").onclick = () => {
+    if (!now) return toast("Pick some spots first, then copy them", "bad");
+    send("copyText", { text: nmSetupCode(now, cur >= 0 ? list[cur].name : "") });
+    toast("Setup code copied. Paste it to a friend", "good");
+  };
+  $("#nmSetupPaste").onclick = () => send("pasteSpots");
+  $("#nmSetupDel").onclick = () => {
+    const i = +sel.value, all = nmSetups();
+    if (i < 0 || !all[i]) return toast("Pick a saved setup in the list first", "bad");
+    modal("Delete a saved setup", `<p class="sub">Delete "${esc(all[i].name)}"? The spots on the picture stay.</p>`, "Delete", () => {
+      const name = all[i].name; all.splice(i, 1); nmOverlays.delete(name); nmSetupsSave(all); renderNmSpotsEd(); toast(`"${name}" deleted`, "good");
+    });
+  };
+}
+
+function renderNmSpotsEd() {
+  const ed = $("#nmSpotsEd");
+  if (!ed || !S) return;
+  const all = nmSpotsGet();
+  seg($("#segNmSpotItem"), NM_SPOT_ITEMS.map((n) => n + (all[n].length ? ` (${all[n].length})` : "")), nmSpotItem, (i) => { nmSpotItem = i; nmSel = -1; renderNmSpotsEd(); });
+  const pc = (v, of) => (v / of * 100).toFixed(3) + "%";
+  const cur = NM_SPOT_ITEMS[nmSpotItem], k0 = nmSpotItem;
+  if (nmSel >= all[cur].length) nmSel = -1;
+  let h = S.gridBg ? `<img src="${esc(S.gridBg)}" alt="" draggable="false">` : '<div class="ge-empty">Press Game picture in Heaven\'s Stadium to see the map here</div>';
+  nmSetups().forEach((s, si) => {
+    if (!nmOverlays.has(s.name)) return;
+    const a = nmSpotsParse(s.txt), c = NM_SETUP_COL[si % NM_SETUP_COL.length];
+    NM_SPOT_ITEMS.forEach((n) => a[n].forEach(([x, y, r], j) => {
+      h += `<i class="nmov" style="left:${pc(x, 800)};top:${pc(y, 600)};--c:${c};--r:${r}"${r ? ` data-r="${r}"` : ""} title="${esc(s.name)}: ${esc(n)} ${j + 1}${nmTurnTxt(r)}">${n[0]}</i>`;
+    }));
+  });
+  NM_SPOT_ITEMS.forEach((n, k) => all[n].forEach(([x, y, r], j) => {
+    const me = n === cur;
+    h += `<i class="nmsp${me ? " cur" : ""}${me && j === nmSel ? " sel" : ""}" data-n="${k}" data-j="${j}" style="left:${pc(x, 800)};top:${pc(y, 600)};--c:${NM_SPOT_COL[k]};--r:${r}"${r ? ` data-r="${r}"` : ""} title="${esc(n)} ${j + 1}${nmTurnTxt(r)}${me ? " · drag to move" + (nmTurns(n) ? ", R to turn" : "") + ", right-click to remove" : ""}">${j + 1}</i>`;
+  }));
+  h += `<i class="nmsp ghost" id="nmGhost" style="display:${nmPtr ? "" : "none"};left:${nmPtr ? pc(nmPtr[0], 800) : 0};top:${nmPtr ? pc(nmPtr[1], 600) : 0};--c:${NM_SPOT_COL[k0]};--r:${nmTurns(cur) ? nmHandRot : 0}"${nmTurns(cur) && nmHandRot ? ` data-r="${nmHandRot}"` : ""}>+</i>`;
+  ed.innerHTML = h;
+  const n = all[cur].length, used = NM_SPOT_ITEMS.filter((x) => all[x].length);
+  $("#nmSpotsTxt").textContent = `${cur}: ${n ? n + " spot" + (n === 1 ? "" : "s") : "no spots, it finds its own on screen"}`
+    + (nmTurns(cur) ? ` · In hand: ${nmHandRot ? "turned " + nmHandRot * 90 + "° counter-clockwise (R " + nmHandRot + "x)" : "not turned"}` : " · never turned")
+    + (used.length ? ` · Items with spots: ${used.join(", ")}` : "") + (+S.cfg.nmMySpots ? "" : " · Use my spots is off");
+  renderNmSetups();
+  const toGame = (e) => {
+    const r = ed.getBoundingClientRect();
+    return [Math.max(0, Math.min(800, Math.round((e.clientX - r.left) / r.width * 800))), Math.max(0, Math.min(600, Math.round((e.clientY - r.top) / r.height * 600)))];
+  };
+  const ghost = $("#nmGhost", ed);
+  ed.onpointerleave = () => { nmOver = null; nmPtr = null; ghost.style.display = "none"; };
+  ed.onmouseover = ed.onpointerenter = (e) => {
+    const d = e.target.closest && e.target.closest("i.nmsp.cur");
+    nmOver = { j: d ? +d.dataset.j : -1 };
+  };
+  const track = (e) => {
+    if (ed.onpointermove && ed.onpointermove !== track) return;
+    const d = e.target.closest && e.target.closest("i.nmsp.cur");
+    nmOver = { j: d ? +d.dataset.j : -1 };
+    nmPtr = toGame(e);
+    ghost.style.display = d ? "none" : "";
+    ghost.style.left = pc(nmPtr[0], 800); ghost.style.top = pc(nmPtr[1], 600);
+  };
+  ed.onpointermove = track;
+  ed.oncontextmenu = (e) => {
+    e.preventDefault();
+    const d = e.target.closest("i.nmsp.cur"); if (!d) return;
+    all[cur].splice(+d.dataset.j, 1); nmSel = -1; nmSpotsSave(all); renderNmSpotsEd();
+  };
+  ed.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    const d = e.target.closest("i.nmsp.cur");
+    if (!d) {
+      if (all[cur].length >= NM_SPOT_MAX) return toast(NM_SPOT_MAX + " spots per item at most", "bad");
+      const [x, y] = toGame(e);
+      all[cur].push([x, y, nmTurns(cur) ? nmHandRot : 0]); nmSel = all[cur].length - 1; nmSpotsSave(all); renderNmSpotsEd();
+      return;
+    }
+    e.preventDefault();
+    const j = +d.dataset.j, start = all[cur][j].slice();
+    nmSel = j; $$("i.nmsp.sel", ed).forEach((x) => x.classList.remove("sel")); d.classList.add("sel");
+    ed.setPointerCapture(e.pointerId);
+    ed.onpointermove = (ev) => {
+      const p = toGame(ev); all[cur][j][0] = p[0]; all[cur][j][1] = p[1];
+      d.style.left = pc(p[0], 800); d.style.top = pc(p[1], 600);
+    };
+    ed.onpointerup = ed.onpointercancel = () => {
+      ed.onpointermove = track; ed.onpointerup = ed.onpointercancel = null;
+      if (all[cur][j].some((v, i) => v !== start[i])) nmSpotsSave(all);
+    };
+  };
+  $("#nmSpotsUndo").onclick = () => {
+    if (!all[cur].length) return toast("No " + cur + " spots to undo", "bad");
+    all[cur].pop(); nmSel = -1; nmSpotsSave(all); renderNmSpotsEd();
+  };
+  $("#nmSpotsClear").onclick = () => {
+    if (!all[cur].length) return toast("No " + cur + " spots to clear", "bad");
+    all[cur] = []; nmSel = -1; nmSpotsSave(all); renderNmSpotsEd(); toast(cur + " spots cleared", "good");
+  };
+  $("#nmSpotsClearAll").onclick = () => {
+    if (!used.length) return toast("No spots to clear", "bad");
+    setVal("nmSpots", ""); nmSel = -1; renderNmSpotsEd(); toast("All defense spots cleared", "good");
+  };
+  $("#nmSpotsShot").onclick = () => send("gridShot");
+}
+
+function boxSaves() {
+  return String(S.cfg.placeBoxSaves || "").split("|").map((e) => {
+    const i = e.indexOf("="); if (i < 1) return null;
+    const f = e.slice(i + 1).split(",").map(Number);
+    return f.length === 4 && f.every(Number.isFinite) ? { name: e.slice(0, i), box: f } : null;
+  }).filter(Boolean);
+}
+const saveBoxes = (list) => setVal("placeBoxSaves", list.map((s) => s.name + "=" + s.box.join(",")).join("|"));
+function renderBoxSaves() {
+  const sel = $("#gridSaved");
+  if (!sel || !S) return;
+  const list = boxSaves(), b = placeBox();
+  const cur = list.findIndex((s) => s.box.every((v, i) => v === b[i]));
+  sel.innerHTML = `<option value="-1" ${cur < 0 ? "selected" : ""}>${list.length ? "Saved areas…" : "No saved areas yet"}</option>`
+    + list.map((s, i) => `<option value="${i}" ${i === cur ? "selected" : ""}>${esc(s.name)} (x ${s.box[0]}–${s.box[2]}, y ${s.box[1]}–${s.box[3]})</option>`).join("");
+  sel.onchange = () => {
+    const s = boxSaves()[+sel.value]; if (!s) return;
+    setVal("placeBox", s.box.every((v, i) => v === BOX_DEF[i]) ? "" : s.box.join(","));
+    const cc = fitCut(placeCut(), s.box); if (cc) setVal("placeCut", cc.join(","));
+    renderGridEd(); toast(`Placing area "${s.name}" in use`, "good");
+  };
+  $("#gridSave").onclick = () => {
+    modal("Save this placing area", `<p class="sub">Give it a name. A name you already have is replaced.</p>
+      <input type="text" id="boxName" maxlength="24" style="width:100%" placeholder="e.g. Space Center" value="${cur >= 0 ? esc(list[cur].name) : ""}">`, "Save", (m) => {
+      const name = $("#boxName", m).value.replace(/[|=,]/g, " ").trim().slice(0, 24);
+      if (!name) { toast("Type a name for it", "bad"); return false; }
+      const all = boxSaves(), box = placeBox(), at = all.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
+      if (at >= 0) all[at] = { name, box }; else if (all.length >= 30) { toast("You have 30 saved areas: delete one first", "bad"); return false; } else all.push({ name, box });
+      saveBoxes(all); renderBoxSaves(); toast(`Placing area "${name}" saved`, "good");
+    });
+    setTimeout(() => { const i = $("#boxName"); if (i) { i.focus(); i.select(); } }, 30);
+  };
+  $("#gridDel").onclick = () => {
+    const i = +sel.value, all = boxSaves();
+    if (i < 0 || !all[i]) return toast("Pick a saved area in the list first", "bad");
+    modal("Delete a saved area", `<p class="sub">Delete "${esc(all[i].name)}"? The box stays where it is.</p>`, "Delete", () => {
+      const name = all[i].name; all.splice(i, 1); saveBoxes(all); renderBoxSaves(); toast(`"${name}" deleted`, "good");
+    });
+  };
+}
+
+let hookMore = null;
+function renderHookMore() {
+  const box = $("#hookMore");
+  if (!box) return;
+  if (hookMore === null) hookMore = String(S.cfg.webhookMore || "").split("|").map((u) => u.trim()).filter(Boolean);
+  const save = () => setVal("webhookMore", hookMore.map((u) => u.trim()).filter(Boolean).join("|"));
+  box.innerHTML = hookMore.map((u, i) => `<div class="row"><input type="text" data-i="${i}" placeholder="https://discord.com/api/webhooks/… (link ${i + 2})" style="flex:1">` +
+    `<button class="btn sq" data-del="${i}" title="Remove this link" aria-label="Remove this link">${icon("x")}</button></div>`).join("");
+  $$("input[data-i]", box).forEach((inp) => {
+    inp.value = hookMore[+inp.dataset.i];
+    inp.onchange = () => { hookMore[+inp.dataset.i] = inp.value.trim(); save(); };
+  });
+  $$("button[data-del]", box).forEach((b) => b.onclick = () => { hookMore.splice(+b.dataset.del, 1); save(); renderHookMore(); });
+  $("#hookAdd").onclick = () => {
+    hookMore.push("");
+    renderHookMore();
+    const all = $$("input[data-i]", box);
+    if (all.length) all[all.length - 1].focus();
+  };
+}
+
+function accentOf(name) {
+  name = OLD_ACCENTS[name] || name;
+  if (name === "Custom") return ["Custom", lookHex("lookAcc"), ""];
+  return ACCENTS.find((a) => a[0] === name) || ACCENTS.find((a) => a[0] === "Crimson");
+}
+const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v || "");
+const lookHex = (key) => isHex(S.cfg[key]) ? S.cfg[key] : LOOK[key];
+const lookNum = (key, max) => { const v = parseInt(S.cfg[key], 10); return v >= 0 && v <= max ? v : LOOK[key]; };
+function lum(hex) {
+  const f = (i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  return .2126 * f(1) + .7152 * f(3) + .0722 * f(5);
+}
+const inkOn = (hex, light = "#f5f2ec") => (lum(hex) + .05) / .053 >= (lum(light) + .05) / (lum(hex) + .05) ? "#0c0c0f" : light;
+function themeOf(name) {
+  const t = THEMES.find((x) => x[0] === name);
+  return t || (name === "Custom" ? ["Custom", lookHex("lookPaper")] : THEMES[0]);
+}
+function lookPicker(box, cls, key, colorKey, list, style) {
+  const cur = key === "accent" ? accentOf(S.cfg[key])[0] : themeOf(S.cfg[key])[0], dot = cls === "theme" ? "<i></i>" : "";
+  const mine = lookHex(colorKey);
+  $(box).innerHTML = list.map(([n, c]) => `<button class="${cls} ${n === cur ? "on" : ""}" data-n="${n}" aria-pressed="${n === cur}" style="${style(c)}">${dot}${n}</button>`).join("")
+    + `<label class="${cls} ${cur === "Custom" ? "on" : ""}" data-n="Custom" style="${style(mine)}">${dot}Custom<input type="color" value="${mine}" aria-label="Pick your own color"></label>`;
+  const mark = (n) => $$("." + cls, $(box)).forEach((x) => { x.classList.toggle("on", x.dataset.n === n); if (x.tagName === "BUTTON") x.setAttribute("aria-pressed", x.dataset.n === n); });
+  $(box).onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    mark(b.dataset.n); setVal(key, b.dataset.n); applyLook();
+  };
+  const inp = $("input", $(box)), tile = inp.closest("label");
+  inp.onclick = () => { if (S.cfg[key] !== "Custom") { mark("Custom"); setVal(key, "Custom"); applyLook(); } };
+  inp.oninput = () => { S.cfg[colorKey] = inp.value; tile.style.cssText = style(inp.value); applyLook(); };
+  inp.onchange = () => setVal(colorKey, inp.value);
+}
+function renderLook() {
+  for (const k in LOOK) if (S.cfg[k] === undefined) S.cfg[k] = LOOK[k];
+  lookPicker("#themes", "theme", "lookTheme", "lookPaper", THEMES, (c) => `--tp:${c};--ti:${inkOn(c)}`);
+  lookPicker("#swatches", "swatch", "accent", "lookAcc", ACCENTS, (c) => `--sw:${c};--si:${inkOn(c, "#ffffff")}`);
+  const pick = (id, key, names) => seg($(id), names, lookNum(key, names.length - 1), (i) => { setVal(key, i); applyLook(); });
+  pick("#segCorner", "lookCorner", ["Square", "Soft", "Round"]);
+  pick("#segLine", "lookLine", ["Thin", "Normal", "Bold"]);
+  pick("#segFont", "lookFont", ["Comic", "Clean", "Simple"]);
+  pick("#segDots", "lookDots", ["Off", "Light", "Strong"]);
+  $$('.toggle[data-key="lookStrip"] .switch').forEach((s) => s.classList.toggle("on", !!+S.cfg.lookStrip));
+  $("#lookReset").onclick = () => {
+    for (const k in LOOK) if (S.cfg[k] !== LOOK[k]) setVal(k, LOOK[k]);
+    renderLook(); applyLook(); toast("Look reset", "good");
+  };
+}
+function applyLook() {
+  const [, c, d] = accentOf(S.cfg.accent), st = document.documentElement.style;
+  const paper = themeOf(S.cfg.lookTheme)[1], ink = inkOn(paper), dark = ink !== "#0c0c0f";
+  const corner = lookNum("lookCorner", 2), font = lookNum("lookFont", 2);
+  const vars = {
+    "--paper": paper, "--cloud": ink, "--acc": c, "--on-acc": inkOn(c, "#ffffff"),
+    "--acc-deep": dark ? `color-mix(in srgb, ${c} 75%, white)` : d || `color-mix(in srgb, ${c} 50%, black)`,
+    "--good": dark ? "#7be3a3" : "#0a6b37", "--warn": dark ? "#fcd34d" : "#7d4700", "--bad": dark ? "#ff93a8" : "#b81239",
+    "--r": ["0px", "10px", "18px"][corner], "--rs": ["0px", "6px", "12px"][corner],
+    "--lw": [.6, 1, 1.5][lookNum("lookLine", 2)], "--dots": [0, .12, .3][lookNum("lookDots", 2)],
+    "--big": ['"Dela Gothic One", "Inter", sans-serif', '"Zen Kaku Gothic New", "Inter", sans-serif', '"Inter", "Segoe UI", sans-serif'][font],
+    "--bw": [400, 700, 700][font], "--txt": font === 2 ? '"Inter", "Segoe UI", sans-serif' : '"Zen Kaku Gothic New", "Inter", "Segoe UI", sans-serif',
+    "color-scheme": dark ? "dark" : "light",
+  };
+  for (const k in vars) st.setProperty(k, vars[k]);
+  document.body.classList.toggle("dark", dark);
+}
+
+function buildTrail() {
+  const bar = $("#trail");
+  bar.style.setProperty("--rooms", total);
+}
+function setDepth(depth) {
+  const d = Math.max(0, Math.min(total, +depth || 0));
+  $("#trailFill").style.width = (d / total * 100).toFixed(2) + "%";
+  $(".progress .boss").classList.toggle("on", d >= total);
+  $("#depthText").innerHTML = d ? `Room <em>${d}</em> of ${total}` : "";
+}
+
+const RUN_TEXT = { idle: ["Idle", "Ready to farm"], running: ["Farming", "Farming dungeons"], paused: ["Paused", "Paused"], stopping: ["Stopping", "Finishing up"], stopped: ["Stopped", "Stopped"] };
+function setRun(state) {
+  if (state === "running" && (run === "idle" || run === "stopped")) komaNow = 6;
+  run = state;
+  komaDraw();
+  document.body.dataset.run = state;
+  $("#pillText").textContent = RUN_TEXT[state][0];
+  $("#heroTitle").textContent = state === "running" && isIC() ? "Climbing Infinity Castle" : state === "running" && isFool() ? "Hunting in Summer Hunt" : state === "running" && isPortal() ? "Portals: " + portalWhat() : state === "running" && isMistyTower() ? "Climbing Misty Tower" : state === "running" && isNightmare() ? (+S.cfg.nightmareKind ? "Nightmare: Survival Mode" : "Climbing Heaven's Stadium") : state === "running" && isLegend() ? "Legend: " + (S.cfg.legendWorld || "Magic Hills (Elf Invasion)") + " stage " + (+S.cfg.legendStage || 1) : state === "running" && isRaid() ? "Raid: " + (S.cfg.raidWorld || "Sacred Planet") + " raid " + (+S.cfg.raidAct || 1) : RUN_TEXT[state][1];
+  $(".controls .btn.go").lastChild.textContent = state === "running" ? "Farming…" : state === "paused" ? "Paused" : "Start farming";
+  $(".controls [data-cmd=pause]").lastChild.textContent = state === "paused" ? "Resume" : "Pause";
+}
+
+let komaNow = 6, komaEnd = 3, komaUntil = 0, komaT = 0;
+function komaAt(text) {
+  const t = String(text || "").toLowerCase();
+  const i = /opening chest/.test(t) ? 8 : /loading the map|loading screen|reading the map name|to load$/.test(t) ? 9 : /abilit/.test(t) ? 7 : /^upgrading|upgraded/.test(t) ? 1 : /wait|countdown/.test(t) ? 6
+    : /placing slot/.test(t) ? 0 : /done, watching the stage/.test(t) ? 2 : -1;
+  if (i >= 0) komaNow = i;
+  else if (komaNow > 7) komaNow = 6;
+  if (i === 8) komaUntil = 0;
+  komaDraw();
+}
+function komaResult(r) {
+  if (r !== "win" && r !== "loss") return;
+  komaNow = komaEnd = r === "win" ? 3 : 4;
+  komaUntil = Date.now() + 6000;
+  komaDraw();
+}
+function komaDraw() {
+  const left = komaUntil - Date.now();
+  clearTimeout(komaT);
+  if (left > 0) komaT = setTimeout(komaDraw, left + 20);
+  document.body.dataset.koma = left > 0 ? komaEnd : run === "running" || run === "stopping" ? komaNow : 5;
+}
+
+function logLine(time, msg) {
+  const el = $("#log"), atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  const d = document.createElement("div");
+  const t = msg.toLowerCase();
+  d.className = /defeat|couldn't|wouldn't|can't|didn't|doesn't|won't|failed|lost|error|disconnect|stuck|only works|send logs|not seen|no .+ seen|not found/.test(t) ? "bad"
+    : /curse|shrine|skipping|denied|no preferred|paused|screenshot/.test(t) ? "warn"
+    : /victory|cleared|opened|saved|works|snapped/.test(t) ? "good" : "";
+  d.innerHTML = `<span>${esc(time)}</span><span title="${esc(msg)}">${esc(msg)}</span>`;
+  el.appendChild(d);
+  while (el.children.length > 300) el.firstChild.remove();
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+
+function toast(msg, kind = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + kind; t.textContent = msg;
+  $("#toasts").appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 350); }, 2600);
+}
+
+function renderAll() {
+  spotMap = S.maps.includes(S.cfg.lastSpotMap) ? S.cfg.lastSpotMap : S.maps[0];
+  for (const f of [bindToggles, renderOrder, renderTeams, renderUnits, renderBuild, initBuilder, renderSpotsPage, renderDungeon, renderSettings, renderLook, applyLook]) {
+    try { f(); } catch (e) { console.error(e); send("jsError", { msg: (f.name || "?") + ": " + (e && e.message || e) }); }
+  }
+}
+
+function buildCode(list) {
+  const up = (n) => (n == -2 ? "auto" : n < 0 ? "max" : n);
+  return "AA build: " + list.map((st) => st.kind === "prio" ? `T${st.slot}p${+st.prio || 1}` + (+st.units ? "n" + st.units : "") : st.kind === "auto" ? `Z${st.slot}` + (+st.units ? "n" + st.units : "") + (+st.manual ? "m" + (+st.count || 1) + (+st.rep ? "e" + (+st.repSecs || 30) : "") + (+st.onSlot ? "t" + st.onSlot + (+st.onUnit > 1 ? "o" + st.onUnit : "") : "") : "") : st.kind === "wait" ? `S${st.count}` : st.kind === "hordes" ? `H${+st.count === 3 ? "y" : "a"}` : st.kind === "charm" ? `C${st.slot}` + (+st.rep ? "e" + st.count : "") : st.kind === "walls" ? "L" + (+st.rep ? "e" + st.count : "") : st.kind === "yen" ? `Y${st.amount}` : st.kind === "buff" ? `B${st.slot}s${st.secs}` + (+st.pairs ? "p" : "") : isPair(st) ? `${st.kind === "wenda" ? "W" : "E"}${st.slot}` + (st.up ? "u" + up(st.up) : "") + (pairSecs(st) !== 30 ? "s" + pairSecs(st) : "") + (pairGap(st) !== 4 ? "g" + pairGap(st) : "") : st.kind === "ability"
+    ? `A${st.slot}w${st.wave}` + (+st.units ? "n" + st.units : "") + (+st.every < 0 ? "a" : +st.every ? "e" + st.every : "")
+    : st.kind === "place"
+    ? `P${st.slot}x${st.count}` + (st.up ? "u" + up(st.up) : "") + (+st.hill ? "h" : "") + (+st.farm ? "f" : "") + (+st.near ? "r" + st.near + (+st.nearUnit > 1 ? "o" + st.nearUnit : "") : "")
+    : `U${st.slot}` + (+st.units ? "n" + st.units : "") + `u${up(st.up)}`).join(" ");
+}
+function parseBuildCode(text) {
+  const out = [];
+  const mv = /^([PU])([1-6])(?:x(\d{1,2}))?(?:n(\d{1,2}))?(?:u(max|auto|\d{1,2}))?(h?)(f?)(?:r([1-6])(?:o(\d{1,2}))?)?$/i, ab = /^A([1-6])w(\d{1,3})(?:n(\d{1,2}))?(?:e(\d{1,2})|(a))?$/i;
+  for (const tok of String(text).split(/[\s,]+/)) {
+    let m;
+    if ((m = /^([EW])([1-6])(?:u(max|auto|\d{1,2}))?(?:s(\d{2,3}))?(?:g(\d{1,2}))?$/i.exec(tok))) { out.push({ kind: m[1].toUpperCase() === "W" ? "wenda" : "erwin", slot: +m[2], count: 4, up: m[3] ? (m[3].toLowerCase() === "max" ? -1 : m[3].toLowerCase() === "auto" ? -2 : Math.min(10, +m[3])) : 0, secs: m[4] ? Math.max(10, Math.min(120, +m[4])) : 30, gap: m[5] ? Math.max(1, Math.min(30, +m[5])) : 4 }); continue; }
+    if ((m = /^T([1-6])p([1-9]|1[01])(?:n(\d{1,2}))?$/i.exec(tok))) { out.push({ kind: "prio", slot: +m[1], count: +m[2], prio: +m[2], up: 0, units: Math.min(20, +m[3] || 0) }); continue; }
+    if ((m = /^Z([1-6])(?:n(\d{1,2}))?(?:m(\d{1,3})(?:e(\d{1,4}))?(?:t([1-6])(?:o(\d{1,2}))?)?)?$/i.exec(tok))) { out.push(m[3] ? { kind: "auto", slot: +m[1], count: Math.max(1, Math.min(999, +m[3])), up: 0, units: Math.min(20, +m[2] || 0), manual: 1, rep: m[4] ? 1 : 0, repSecs: m[4] ? Math.max(1, Math.min(3600, +m[4])) : 30, onSlot: +m[5] || 0, onUnit: Math.max(1, Math.min(20, +m[6] || 1)) } : { kind: "auto", slot: +m[1], count: 1, up: 0, units: Math.min(20, +m[2] || 0) }); continue; }
+    if ((m = /^H([ay])$/i.exec(tok))) { out.push({ kind: "hordes", slot: 1, count: m[1].toLowerCase() === "y" ? 3 : 2, up: 0, units: 0 }); continue; }
+    if ((m = /^L(?:e(\d{1,4}))?$/i.exec(tok))) { out.push({ kind: "walls", slot: 1, count: m[1] ? Math.max(1, Math.min(3600, +m[1])) : 30, up: 0, units: 0, rep: m[1] ? 1 : 0 }); continue; }
+    if ((m = /^C([1-3])(?:e(\d{1,4}))?$/i.exec(tok))) { out.push({ kind: "charm", slot: +m[1], count: m[2] ? Math.max(1, Math.min(3600, +m[2])) : 30, up: 0, units: 0, rep: m[2] ? 1 : 0 }); continue; }
+    if ((m = /^S(\d{1,4})$/i.exec(tok))) { if (+m[1] > 0) out.push({ kind: "wait", slot: 1, count: Math.min(3600, +m[1]), up: 0, units: 0 }); continue; }
+    if ((m = /^Y(\d{1,6})$/i.exec(tok))) { if (+m[1] > 0) out.push({ kind: "yen", slot: 1, count: 1, up: 0, amount: +m[1] }); continue; }
+    if ((m = /^B([1-6])s(\d{2,3})(p?)$/i.exec(tok))) { out.push({ kind: "buff", slot: +m[1], count: 1, up: 0, secs: Math.max(10, Math.min(120, +m[2])), pairs: m[3] ? 1 : 0 }); continue; }
+    if ((m = ab.exec(tok))) { out.push({ kind: "ability", slot: +m[1], count: 1, up: 0, wave: Math.max(1, +m[2]), units: Math.min(20, +m[3] || 0), every: m[5] ? -1 : Math.min(50, +m[4] || 0) }); continue; }
+    if (!(m = mv.exec(tok))) continue;
+    const kind = m[1].toUpperCase() === "P" ? "place" : "upgrade";
+    const up = m[5] ? (m[5].toLowerCase() === "max" ? -1 : m[5].toLowerCase() === "auto" ? -2 : Math.min(10, +m[5])) : 0;
+    if (kind === "upgrade" && !up) continue;
+    out.push({ kind, slot: +m[2], count: kind === "place" ? Math.min(S.maxCount || 6, +m[3] || 1) : 1, up, units: kind === "upgrade" ? Math.min(20, +m[4] || 0) : 0, hill: kind === "place" && m[6] ? 1 : 0, farm: kind === "place" && m[7] ? 1 : 0, near: kind === "place" && m[8] ? +m[8] : 0, nearUnit: Math.max(1, Math.min(20, +m[9] || 1)) });
+  }
+  return out.slice(0, 100);
+}
+
+function modal(title, bodyHtml, okText, onOk, cancelText = "Cancel", onCancel = null) {
+  $("#modal")?.remove();
+  const m = document.createElement("div");
+  m.id = "modal";
+  m.innerHTML = `<div class="pane dialog" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${bodyHtml}
+    <div class="row end"><button class="btn" data-x="cancel">${esc(cancelText)}</button><button class="btn acc" data-x="ok">${esc(okText)}</button></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", key);
+  m.addEventListener("click", (e) => {
+    const t = e.target.closest(".toggle");
+    if (t) { e.preventDefault(); $(".switch", t).classList.toggle("on"); return; }
+    const b = e.target.closest("[data-x]");
+    if (b && b.dataset.x === "cancel") { close(); if (onCancel) onCancel(); }
+    else if (e.target === m) close();
+    else if (b && b.dataset.x === "ok" && onOk(m) !== false) close();
+  });
+  $('[data-x="ok"]', m).focus();
+}
+
+$("#bCopy").onclick = () => {
+  if (!S || !S.cfg.build.length) return toast("Add some steps first", "bad");
+  send("copyText", { text: buildCode(S.cfg.build) });
+  toast("Build code copied. Paste it to a friend", "good");
+};
+$("#bPaste").onclick = () => send("pasteBuild");
+
+const HOVER_TIP = document.createElement("div");
+HOVER_TIP.id = "hoverTip";
+document.body.appendChild(HOVER_TIP);
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t || !t.dataset.tip || document.body.classList.contains("dragging")) { HOVER_TIP.classList.remove("show"); return; }
+  HOVER_TIP.textContent = t.dataset.tip;
+  HOVER_TIP.classList.add("show");
+  const r = t.getBoundingClientRect(), w = HOVER_TIP.offsetWidth, h = HOVER_TIP.offsetHeight;
+  let y = r.top - h - 8;
+  if (y < 6) y = r.bottom + 8;
+  const x = Math.max(6, Math.min(document.documentElement.clientWidth - w - 6, r.left + r.width / 2 - w / 2));
+  HOVER_TIP.style.left = x + "px"; HOVER_TIP.style.top = y + "px";
+});
+document.addEventListener("mousedown", () => HOVER_TIP.classList.remove("show"));
+
+function unitsTab(i) {
+  $("#p-build").classList.toggle("area", i === 1);
+  seg($("#unitsTabs"), ["Build order", "Placing Area"], i, (n) => {
+    unitsTab(n);
+    if (S) renderGridEd();
+    $("#p-build").scrollTop = 0;
+    try { localStorage.setItem("unitsTab", n); } catch (e) {}
+  });
+}
+{ let t = 0; try { t = +localStorage.getItem("unitsTab") === 1 ? 1 : 0; } catch (e) {} unitsTab(t); }
+
+function showCtab(id) {
+  $$("#customTabs .tteam").forEach((b) => b.classList.toggle("on", b.dataset.ctab === id));
+  $$("#p-custom .ctab").forEach((c) => c.classList.toggle("on", c.dataset.ctab === id));
+  try { localStorage.setItem("ctab", id); } catch (e) {}
+}
+$("#customTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ctab]"); if (b) showCtab(b.dataset.ctab); });
+(function drawChangelog() {
+  const box = $("#changelogList");
+  if (!box) return;
+  const log = Array.isArray(window.CHANGELOG) ? window.CHANGELOG : [];
+  if (!log.length) { box.innerHTML = '<p class="hint">Nothing here yet.</p>'; return; }
+  box.innerHTML = log.map((u, n) =>
+    '<div class="cl-ver">' +
+      '<div class="cl-head"><b>' + esc(u.v) + '</b>' + (n === 0 ? '<span class="cl-new">Latest</span>' : '') +
+      (u.date ? '<span class="muted">' + esc(u.date) + '</span>' : '') + '</div>' +
+      '<ul>' + (u.items || []).map((t) => '<li>' + esc(t) + '</li>').join("") + '</ul>' +
+    '</div>').join("");
+})();
+try { const t = localStorage.getItem("ctab"); if (t === "debug") showCtab(t); } catch (e) {}
+
+const DBG_STEPS = [
+  ["Focus Roblox", "Brings Roblox to the front and puts the pointer on the camera click spot (400, 300)"],
+  ["Zoom all the way in", "25 mouse-wheel notches up: first person"],
+  ["Click", "Then closes a player's profile if the click opened one"],
+  ["Read the minimap arrow", "Which way the camera faces, and how many degrees off up"],
+  ["Turn to face up", "Holds an arrow key (or moves the mouse when the keys don't turn it) until the arrow points up"],
+  ["Straighten exactly", "Taps the arrow keys until the arrow is within Close enough. Runs here even with Straighten the camera off"],
+  ["Tilt down (drag down)", "Moves the pointer 100 px down: zoomed in, that tilts the camera down"],
+  ["Zoom back out", "20 mouse-wheel notches down, pointer back to the click spot"],
+  ["Clean up", "Closes a unit's menu or a player's profile the click opened"],
+];
+const DBG_WHOLE = [
+  ["lineup", "Camera line-up", "Steps 1-9 as the macro runs them (Straighten only if it's on), up to 3 tries"],
+  ["tp", "Teleport to spawn", "Opens the game's Settings, finds Teleport to Spawn and clicks it"],
+  ["tplineup", "Teleport, then line up", "Exactly what happens before each round's walk"],
+];
+const DBG_PRIO = [
+  ["prioread", "Read targeting", "Finds the button and reads it, opens its list and reads every row, marks them over Roblox for 5 s (yellow = button, pink = rows), then closes the list. Says if the rows match the order the macro expects. Picture in Logs\\prio_debug_….bmp"],
+  ["prioset", "Set targeting", "Sets the open unit's targeting to the one picked above, the way the build order's Prio step does, and reads it back"],
+];
+let dbgNext = 1, dbgSlow = false;
+try { dbgSlow = localStorage.getItem("dbgSlow") === "1"; } catch (e) {}
+
+function renderDbg() {
+  const row = (key, n, name, sub) => `<div class="item" data-dbg="${key}"><span class="num">${n}</span>
+    <span class="txt">${esc(name)}<small>${esc(sub)}</small><span class="res"></span></span>
+    <button class="dbg-go" title="Run this" aria-label="Run ${esc(name)}">${icon("play")}</button></div>`;
+  $("#dbgSteps").innerHTML = DBG_STEPS.map((s, i) => row(i + 1, i + 1, s[0], s[1])).join("");
+  $("#dbgWhole").innerHTML = DBG_WHOLE.map((w) => row(w[0], icon("camera"), w[1], w[2])).join("");
+  $("#dbgPrio").innerHTML = DBG_PRIO.map((w) => row(w[0], icon("crosshair"), w[1], w[2])).join("");
+  $$("#dbgWhole .num .i, #dbgPrio .num .i").forEach((i) => { i.style.width = i.style.height = "13px"; });
+  $(".switch", $("#dbgSlow")).classList.toggle("on", dbgSlow);
+  dbgMarkNext();
+}
+function dbgMarkNext() {
+  $("#dbgNextN").textContent = dbgNext;
+  $$("#dbgSteps .item").forEach((it) => it.classList.toggle("next", +it.dataset.dbg === dbgNext));
+}
+function dbgRun(steps) { send("dbg", { what: "steps", steps, gap: steps.length > 1 && dbgSlow ? 1500 : 0 }); }
+$("#dbgSteps").addEventListener("click", (e) => { const b = e.target.closest(".dbg-go"); if (b) dbgRun([+b.closest(".item").dataset.dbg]); });
+$("#dbgWhole").addEventListener("click", (e) => { const b = e.target.closest(".dbg-go"); if (b) send("dbg", { what: b.closest(".item").dataset.dbg }); });
+let dbgPrioPick = "Strongest";
+try { const v = localStorage.getItem("dbgPrioPick"); if (PRIOS.includes(v)) dbgPrioPick = v; } catch (e) {}
+$("#dbgPrioPick").innerHTML = PRIOS.map((n, i) => `<option ${n === dbgPrioPick ? "selected" : ""}>${esc(n)}${i >= 7 ? " (Nightmare)" : ""}</option>`).join("");
+$("#dbgPrioPick").onchange = (e) => { dbgPrioPick = PRIOS[e.target.selectedIndex]; try { localStorage.setItem("dbgPrioPick", dbgPrioPick); } catch (er) {} };
+$("#dbgPrio").addEventListener("click", (e) => { const b = e.target.closest(".dbg-go"); if (b) send("dbg", { what: b.closest(".item").dataset.dbg, item: dbgPrioPick }); });
+$("#dbgAll").addEventListener("click", () => dbgRun(DBG_STEPS.map((_, i) => i + 1)));
+$("#dbgNext").addEventListener("click", () => dbgRun([dbgNext]));
+$("#dbgClear").addEventListener("click", () => { dbgNext = 1; renderDbg(); });
+$("#dbgSlow").addEventListener("click", (e) => {
+  e.preventDefault();
+  dbgSlow = !dbgSlow;
+  $(".switch", $("#dbgSlow")).classList.toggle("on", dbgSlow);
+  try { localStorage.setItem("dbgSlow", dbgSlow ? "1" : "0"); } catch (er) {}
+});
+function dbgShow(list, key, state, text) {
+  const it = $(`${list} .item[data-dbg="${key}"]`);
+  if (!it) return;
+  it.classList.remove("run", "ok", "bad");
+  it.classList.add(state);
+  $(".res", it).textContent = state === "run" ? "Running…" : text || "";
+}
+renderDbg();
+
+window.ui = {
+  gridBg(url) { S.gridBg = url; renderGridEd(); renderNmSpotsEd(); toast("Game picture taken", "good"); },
+  init(state) {
+    S = state;
+    $("#ver").textContent = "Custom";
+    renderAll();
+    buildTrail(); setDepth(0);
+    (S.logs || []).forEach((l) => logLine(l[0], l[1]));
+    let page = "dash"; try { page = localStorage.getItem("page") || "dash"; } catch (e) {}
+    if (page === "units") page = "build";
+    showPage(PAGES.some((p) => p[0] === page) || page === "look" ? page : "dash");
+    ui.roblox(S.hasRoblox);
+    document.body.classList.toggle("fool-units", (S.maxCount || 6) > 6);
+    if (S.stats) ui.stats(S.stats);
+    ui.loot(S.loot);
+    ui.remnants(S.remnantsAll);
+    ui.pearls(S.pearls);
+    ui.nmLoot(S.nmLoot);
+    setRun(S.run || "idle");
+  },
+  log(time, msg) { logLine(time, msg); },
+  timers(list) { heroTimers = (list || []).map(([name, left, gap, n]) => ({ name, due: Date.now() + Math.max(0, +left || 0), gap: +gap || 0, n: +n || 0 })); renderHeroTimers(); },
+  result(r) { komaResult(r); },
+  strip(on) { document.documentElement.classList.toggle("strip", !!+on); },
+  step(text) { komaAt(text); $("#heroStep").innerHTML = text ? "<b>" + esc(text.charAt(0).toUpperCase() + text.slice(1)) + "</b>" : ""; },
+  status(state) { setRun(state); },
+  stats(o) {
+    $("#sRuns").textContent = o.runs;
+    $("#sRate").textContent = o.wins + o.losses ? Math.round(o.wins / (o.wins + o.losses) * 100) + "%" : "–";
+    $("#sRooms").textContent = o.rooms;
+    $("#sChests").textContent = o.chests;
+    $("#sClears").textContent = o.inf ? (+o.infBest || "–") : o.ic ? o.floors : o.dungeons;
+    $("#sClears").nextElementSibling.textContent = o.inf ? "Best wave" : o.ic ? "Floors" : "Dungeons";
+    $("#sHour").textContent = o.perHour;
+    $("#heroTime").textContent = o.elapsed ? `${o.wins} won, ${o.losses} lost. Running for ${o.elapsed}` : "";
+  },
+  loot(list) {
+    const el = $("#loot");
+    if (!el) return;
+    if (!el.onwheel) el.onwheel = (e) => { if (!e.deltaX) { el.scrollLeft += e.deltaY; e.preventDefault(); } };
+    el.innerHTML = list && list.length
+      ? list.map(([n, c]) => `<span class="chip-l">${esc(n)}<b>×${Number(c).toLocaleString()}</b></span>`).join("")
+      : '<span class="loot-none">Nothing yet. What your chests give shows up here</span>';
+  },
+  remnants(n) {
+    const b = $("#lootAll b");
+    if (b) b.textContent = Number(n || 0).toLocaleString();
+  },
+  pearls(o) {
+    if (!o) return;
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    $("#sPearls").textContent = fmt(o.session);
+    $("#sPearlLast").textContent = +o.last > 0 ? "+" + fmt(o.last) : (+o.rounds || +o.missed) ? "not read" : "–";
+    const b = $("#pearlAll b");
+    if (b) b.textContent = fmt(o.all);
+  },
+  nmLoot(o) {
+    if (!o) return;
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    const c = $("#candyAll b"), t = $("#ticketAll b");
+    if (c) c.textContent = fmt(o.candy);
+    if (t) t.textContent = fmt(o.ticket);
+    $("#nmCandy").textContent = fmt(o.sCandy);
+    $("#nmTicket").textContent = fmt(o.sTicket);
+  },
+  map(name, depth, tot, floor, cleared, label, diff) {
+    if (+tot && +tot !== total) { total = +tot; buildTrail(); }
+    const known = name && name !== "Unknown";
+    $("#mapName").textContent = known ? name : "Unknown map";
+    $("#mapNote").textContent = known ? "" : "Reading the map name…";
+    const ic = (floor !== undefined && floor !== null && floor !== "") || !!label;
+    $(".progress").style.display = ic ? "none" : "";
+    $(".trail-head").style.marginBottom = ic ? "0" : "";
+    if (label) $("#depthText").innerHTML = label;
+    else if (ic) $("#depthText").innerHTML = (diff ? `<span class="diff ${diff === "Hard" ? "hard" : ""}">${esc(diff)}</span>` : "")
+      + `Floor <em>${+floor > 0 ? +floor : "–"}</em>${+cleared ? ` · ${+cleared} cleared` : ""}`;
+    else setDepth(depth);
+  },
+  toast(msg, kind) { toast(msg, kind); },
+  roblox(on) { document.body.classList.toggle("has-roblox", !!on); },
+  units(slots, build, max) {
+    S.cfg.slots = slots; S.cfg.build = build; S.maxCount = +max || 6;
+    document.body.classList.toggle("fool-units", S.maxCount > 6);
+    builderState();
+    renderUnits(); renderBuild();
+  },
+  teams(info) { S.teams = info; renderTeams(); renderBuild(); },
+  spots(map, list, walkKind, walkText) {
+    if (map !== spotMap) return;
+    const el = $("#spotList");
+    el.innerHTML = list.length ? list.map((p, i) => `
+      <div class="item drag" data-i="${i}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span><span class="txt">x ${p[0]}, y ${p[1]}</span>
+        <span class="acts"><button class="del" data-a="del" aria-label="Remove">${icon("x")}</button></span>
+      </div>`).join("")
+      : `<div class="empty">No spots for ${esc(map)}. The placement pattern does the work.</div>`;
+    el.onclick = (e) => {
+      const b = e.target.closest("button[data-a]"); if (!b) return;
+      send("spotEdit", { map: spotMap, i: +b.closest(".item").dataset.i + 1, a: b.dataset.a });
+    };
+    sortable(el, (from, to) => send("spotMove", { map: spotMap, from: from + 1, to: to + 1 }));
+    const w = $("#walkInfo");
+    w.className = "walk " + walkKind;
+    $("span", w).textContent = walkText;
+  },
+  refresh(state) {
+    S = state;
+    renderAll();
+    if ($(".page.on")?.id === "p-spots") send("spots", { map: spotMap });
+  },
+  importAsk(from, parts) {
+    const rows = parts.map((p) => `<label class="toggle" data-id="${p.id}"><span>${esc(p.label)}<small>${esc(p.detail)}</small></span><i class="switch ${p.on ? "on" : ""}"></i></label>`).join("");
+    modal("Import settings", `<p class="sub">From ${esc(from)}. Your current settings are replaced for what you pick.</p><div class="list scroll" style="max-height:400px">${rows}</div>`, "Import", (m) => {
+      const picked = $$(".toggle", m).filter((t) => $(".switch", t).classList.contains("on")).map((t) => t.dataset.id);
+      if (!picked.length) { toast("Pick at least one thing to import", "bad"); return false; }
+      send("importDo", { parts: picked });
+    });
+  },
+  pasteSpots(text) {
+    const got = nmSetupFromCode(text);
+    if (!got) return modal("Paste a setup code", `<p class="sub">Paste the code here with Ctrl+V. It starts with "AA spots"</p>
+      <textarea id="spotCodeIn" spellcheck="false" placeholder="AA spots (Floor 40): Wall=400,300,1;420,300|Decoy=380,250"></textarea>`, "Next", (m) => {
+        const t = $("#spotCodeIn", m).value;
+        if (!nmSetupFromCode(t)) { toast('That isn\'t a setup code. It starts with "AA spots"', "bad"); return false; }
+        setTimeout(() => ui.pasteSpots(t), 0);
+      }), setTimeout(() => $("#spotCodeIn")?.focus(), 30);
+    const list = NM_SPOT_ITEMS.filter((n) => got.all[n].length).map((n, i) => {
+      const turned = got.all[n].filter((p) => p[2]).length;
+      return `<div class="item sm"><span class="num">${i + 1}</span><span class="txt">${esc(n)}: ${got.all[n].length} spot${got.all[n].length === 1 ? "" : "s"}${turned ? ` (${turned} turned)` : ""}</span></div>`;
+    }).join("");
+    const mine = NM_SPOT_ITEMS.reduce((t, k) => t + nmSpotsGet()[k].length, 0);
+    modal("Use this setup?", `<p class="sub">${mine ? `Its spots replace your ${mine} spot${mine === 1 ? "" : "s"}.` : "You have no spots yet."} Type a name to keep it in Saved setups too (leave it empty to just use it).</p>
+      <div class="list scroll" style="max-height:200px">${list}</div>
+      <input type="text" id="spotCodeName" maxlength="24" style="width:100%;margin-top:8px" placeholder="Name (optional)" value="${esc(got.name)}">`, "Use it", (m) => {
+      const name = $("#spotCodeName", m).value.replace(/[~:|=,;]/g, " ").trim().slice(0, 24);
+      if (name) {
+        const all = nmSetups(), at = all.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
+        if (at >= 0) all[at] = { name, txt: got.txt };
+        else if (all.length >= NM_SETUP_MAX) { toast(`You have ${NM_SETUP_MAX} saved setups: delete one first, or leave the name empty`, "bad"); return false; }
+        else all.push({ name, txt: got.txt });
+        nmSetupsSave(all);
+      }
+      setVal("nmSpots", got.txt); nmSel = -1; renderNmSpotsEd();
+      toast(name ? `Setup "${name}" pasted and saved` : "Setup pasted", "good");
+    });
+  },
+  pasteBuild(text) {
+    const steps = /aa build/i.test(text || "") ? parseBuildCode(text) : [];
+    if (!steps.length) return modal("Paste a build code", `<p class="sub">Paste the code here with Ctrl+V. It starts with "AA build:"</p>
+      <textarea id="codeIn" spellcheck="false" placeholder="AA build: P1x2u2 P6x1umax"></textarea>`, "Next", (m) => {
+        const t = $("#codeIn", m).value;
+        if (!parseBuildCode(t).length) { toast('That isn\'t a build code. It starts with "AA build:"', "bad"); return false; }
+        setTimeout(() => ui.pasteBuild(/aa build/i.test(t) ? t : "AA build: " + t), 0);
+      }), setTimeout(() => $("#codeIn")?.focus(), 30);
+    const list = steps.map((st, i) => `<div class="item sm"><span class="num">${i + 1}</span><span class="txt">${esc(stepText(st))}</span></div>`).join("");
+    const mine = S.cfg.build.length;
+    modal("Use this build order?", `<p class="sub">${mine ? `It replaces your ${mine} step${mine === 1 ? "" : "s"}.` : "Your build order is empty."}</p><div class="list scroll" style="max-height:250px">${list}</div>`, "Use it", () => {
+      S.cfg.build.length = 0; S.cfg.build.push(...steps);
+      send("build", { steps: S.cfg.build }); renderBuild(); buildOn();
+      toast(`Build order set: ${steps.length} step${steps.length === 1 ? "" : "s"}`, "good");
+    });
+  },
+  set(key, value) { S.cfg[key] = value; },
+  dbgBusy(on) { document.body.classList.toggle("dbg-busy", !!+on); },
+  dbgStep(n, state, text) {
+    dbgShow("#dbgSteps", n, state, text);
+    if (state !== "run") { dbgNext = +n % DBG_STEPS.length + 1; dbgMarkNext(); }
+  },
+  dbgWhole(what, state, text) { dbgShow(DBG_PRIO.some((w) => w[0] === what) ? "#dbgPrio" : "#dbgWhole", what, state, text); },
+};
+
+fillIcons();
+buildRail();
+send("ready");
+
+if (!host) setTimeout(() => window.ui.init(window.DEMO || {
+  version: "3.0", maps: ["Ant Kingdom", "Snowy Town", "Unknown"], patterns: ["Spiral", "Circle", "Grid", "Random", "Line"],
+  roomKeys: ["Rare_Chest", "Chest", "Hoard", "Shop", "Shrine", "Boss", "None"], roomNames: ["Rare chest", "Chest", "Hoard", "Shop", "Shrine", "Boss", "(nothing)"],
+  curses: ["Flying", "Wind", "Money", "Health", "Exploding", "Shielding", "Regen"], speeds: ["Super fast (1s)", "Fast (1.5s)"],
+  upNames: ["no upgrades", "upgrade each 1 time", "upgrade each to max"], upValues: [0, 1, -1], hasRoblox: false,
+  cfg: { slots: Array.from({ length: 6 }, (_, i) => ({ on: i < 5 ? 1 : 0, count: 2, prio: i + 1, up: 1, limit: 0, hill: 0, farm: 0 })), pattern: "Spiral", retries: 3,
+    build: [], route: ["Rare_Chest", "Chest", "Shop", "Hoard", "Shrine", "Boss"], curseRank: ["Flying", "Money", "Health", "Shielding", "Regen", "Wind", "Exploding"],
+    foolMatch: 0, foolImg: 0, foolFreeze: 80, foolCards: [], skipWorst: 5, denyShrine: { Burst: 0, Armor: 0, Chaos: 1, Vamparism: 0, Frenzy: 0, Eruption: 0, Vitality: 0 }, placeSpeed: 1, accent: "Crimson", orderOn: 1, orderRepeat: 1, order: [{ mode: "Dungeon", mins: 120 }, { mode: "Fool's Hunt", mins: 120 }] },
+}), 50);

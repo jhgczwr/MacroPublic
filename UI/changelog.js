@@ -1,5 +1,14 @@
 window.CHANGELOG = [
   {
+    v: "1.0.6",
+    date: "2026-12-23",
+    items: [
+      "Summer Hunt: fixed Play Here and Find Match for the game's new window with 3 buttons (Play Here, Find Match, Auto)",
+      "Summer Hunt: fixed the macro not pressing Start after Open (Friends Only)",
+      "Summer Hunt with Find Match: after a win or loss the macro presses Find Match on the results and waits for the map, instead of going back to the lobby",
+    ],
+  },
+  {
     v: "1.0.4",
     date: "2026-12-22",
     items: [

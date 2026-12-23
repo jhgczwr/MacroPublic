@@ -730,7 +730,7 @@ BackLobbyUp() => ColorShare(282, 268, 390, 378, (r, g, b) => g >= 200 && r <= 14
 
 BackLobbyPick() {
     static told := false
-    if !BackLobbyUp()
+    if !BackLobbyUp() || SelectModeUp()
         return false
     if !told {
         told := true
@@ -10539,13 +10539,12 @@ StartSummerHunt() {
     }
     matched := cfg.Has("foolMatch") && cfg["foolMatch"] && FoolMatchTries(FoolToPad, "Summer Hunt")
     if !matched {
-        Clk(330, 325)
+        PlayHere()
         Wait(800)
         SummerOpenPortal()
     }
-    AddLog("Summer Hunt started")
     Step("waiting for Summer Hunt to start")
-    t0 := A_TickCount, backSince := 0, started := 0
+    t0 := A_TickCount, backSince := 0, started := 0, clearSince := 0
     while A_TickCount - t0 < 150000 {
         Stale()
         if CaptchaWindowUp() {
@@ -10553,15 +10552,37 @@ StartSummerHunt() {
             CaptchaClose()
             return
         }
-        if !FoolGear() {
+        if !matched && !started && (FoolJoinUp() || OpenPortalRow()) {
+            clearSince := 0
+            if FoolJoinUp()
+                PlayHere(), Wait(800)
+            else
+                OpenPortalFriends()
+            continue
+        }
+        if SummerStartUp() || PadCancelRed() {
+            clearSince := 0
+            if !matched && started < 5 && SummerStartUp() {
+                started++
+                Step("Summer Hunt: Start")
+                AddLog("Summer Hunt: pressing Start" (started > 1 ? " (try " started ")" : ""))
+                StartClick(401, 463)
+                Wait(1500)
+            } else
+                Wait(250)
+            continue
+        }
+        if LoadingScreenUp() {
             LoadStage()
             return
         }
-        if !matched && started < 5 && SummerStartUp() {
-            started++
-            StartClick(401, 463)
-            Wait(1500)
-            continue
+        if FoolGear() || Det("Lobby")
+            clearSince := 0
+        else if !clearSince
+            clearSince := A_TickCount
+        else if A_TickCount - clearSince >= (matched || started ? 4000 : 12000) {
+            LoadStage()
+            return
         }
         if A_TickCount - t0 > 4000 && Det("Lobby") {
             if !backSince
@@ -10578,17 +10599,104 @@ StartSummerHunt() {
     SaveDebugShot("fools_queue")
 }
 
-SummerReplay() {
-    if cfg.Has("foolMatch") && cfg["foolMatch"] {
-        AddLog("Summer Hunt: " (lastResult = "win" ? "won" : lastResult = "loss" ? "lost" : "round over") ", back to the lobby to Find Match again")
-        BackToLobby()
-        Wait(800)
-        return
+FindMatchEnd(&cx, &cy) {
+    try {
+        WinGetClientPos &ox, &oy, , , RBX
+        Fresh()
+        scr := FindText()
+        xs := [], top := 0, low := 0
+        py := 70
+        while py <= 180 {
+            was := "", runFrom := 0, leftEnd := -99
+            px := 20
+            while px <= 762 {
+                kind := ""
+                if px <= 760 {
+                    col := scr.GetColor(ox + px, oy + py, 0) & 0xFFFFFF
+                    r := (col >> 16) & 0xFF, g := (col >> 8) & 0xFF, b := col & 0xFF
+                    kind := g > 170 && r < 150 && b < 120 ? "g" : r > 200 && g > 130 && b < 100 ? "y" : r <= 110 && g >= 140 && b >= 170 ? "c" : ""
+                }
+                if kind !== was {
+                    wide := px - runFrom
+                    if was == "c" && wide >= 130 && wide <= 210 && runFrom - leftEnd <= 24 {
+                        xs.Push((runFrom + px) // 2), top := top ? top : py, low := py
+                    } else if (was == "g" || was == "y") && wide >= 130 && wide <= 210
+                        leftEnd := px
+                    was := kind, runFrom := px
+                }
+                px += 2
+            }
+            py += 2
+        }
+        if xs.Length < 3
+            return false
+        cx := MiddleOf(xs), cy := low - top >= 24 ? (top + low) // 2 : top + 19
+        return true
     }
+    return false
+}
+
+MatchAgain(what, map := "") {
+    global foolReplayAt
+    Step(what ": looking for Find Match")
+    t0 := A_TickCount
+    while !FindMatchEnd(&mx, &my) {
+        if A_TickCount - t0 > 8000 {
+            AddLog(what ": no Find Match button on the results, going back to the lobby for it")
+            SaveDebugShot("match_again")
+            return false
+        }
+        Wait(250)
+        Stale()
+    }
+    AddLog(what ": " (lastResult = "win" ? "won" : lastResult = "loss" ? "lost" : "round over") ", pressing Find Match")
+    t0 := A_TickCount, clicks := 0, told := false, nextClick := 0
+    while A_TickCount - t0 < 200000 {
+        Stale()
+        if LoadingScreenUp() || Det("VoteStart") {
+            LoadStage(map)
+            return true
+        }
+        if CaptchaUp() {
+            Step(what ": Find Match, waiting for you to type the number")
+            if !told {
+                told := true
+                AddLog(what ": the game asks for a number. Type it in Roblox yourself, the macro waits")
+                Notify("Find Match: type the number in Roblox", "bad")
+            }
+            Wait(1000)
+            continue
+        }
+        if A_TickCount - t0 > 4000 && Det("Lobby")
+            return true
+        if A_TickCount >= nextClick && FindMatchEnd(&mx, &my) {
+            if ++clicks > 10
+                break
+            foolReplayAt := A_TickCount
+            Clk(mx, my)
+            nextClick := A_TickCount + 2500
+        } else
+            Step(what ": Find Match pressed, waiting for the map to load")
+        Wait(400)
+    }
+    AddLog(what ": no match came up, going back to the lobby to try again")
+    SaveDebugShot("match_again")
+    return false
+}
+
+SummerReplay() {
     if OrderDue() {
         AddLog("Order list: Summer Hunt's time is up, back to the lobby")
         BackToLobby()
         Wait(800)
+        return
+    }
+    if cfg.Has("foolMatch") && cfg["foolMatch"] {
+        PartyEndGate("Find Match")
+        if !MatchAgain("Summer Hunt") {
+            BackToLobby()
+            Wait(800)
+        }
         return
     }
     AddLog("Summer Hunt: " (lastResult = "win" ? "won" : lastResult = "loss" ? "lost" : "round over") ", replaying")
@@ -11124,7 +11232,9 @@ SummerOpenPortal() {
     t0 := A_TickCount
     while A_TickCount - t0 < 2500 {
         Stale()
-        if SummerPortalUp() {
+        if SelectModeUp()
+            PlayHere()
+        else if SummerPortalUp() {
             Clk(400, 350)
             Wait(1000)
             return true
@@ -11201,7 +11311,7 @@ FoolToPad() {
 
 FoolFindMatch(last := true, what := "Summer Hunt") {
     Step(what ": Find Match, waiting for you to type the number")
-    Clk(460, 330)
+    Clk(SelectModeUp() ? 400 : 460, 330)
     t0 := A_TickCount
     Wait(1500)
     while !CaptchaUp() && A_TickCount - t0 < 4000

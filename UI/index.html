@@ -245,7 +245,7 @@
             <label class="fld pair-only" style="display:none">3rd after<input type="number" id="bSecs" min="10" max="120" value="30" style="width:56px" title="Seconds until the 3rd copy's Auto: when the 1st buff runs out (the video: 30). The 4th follows by the same gap as the 2nd">s</label>
             <label class="fld yen-only" style="display:none"><input type="number" id="bYen" min="1" max="999999" step="100" value="2000" style="width:96px" title="The build order waits here until you have this much yen, then goes on with the next step (abilities and buffs keep going meanwhile)">yen</label>
             <label class="fld wait-only" style="display:none">Wait<input type="number" id="bWait" min="1" max="3600" value="10" style="width:72px" title="The build order holds here this many seconds, then goes on with the next step">seconds</label>
-            <select class="hordes-only" id="bHordes" style="display:none" title="Nightmare only: presses this button next to Auto Hordes at the top of Heaven's Stadium, in its turn (the one that's on turns red)"><option value="2">Press Ask</option><option value="3">Press Yes</option></select>
+            <select class="hordes-only" id="bHordes" style="display:none" title="Nightmare only: presses this button next to Auto Hordes at the top of Heaven's Stadium, in its turn (the one that's on turns red)"><option value="1">Press No</option><option value="3">Press Yes</option></select>
             <select class="charm-only" id="bCharm" style="display:none" title="Nightmare only: which square of the Charms panel (bottom left, under Defenses) is clicked, counted from the left. One click uses the charm"><option value="1">Charm 1</option><option value="2">Charm 2</option><option value="3">Charm 3</option></select>
             <span class="muted walls-only" id="bWallsInfo" style="display:none" title="Nightmare only: a Wall goes on each Wall spot you picked in ModeConfig > Nightmare > My defense spots, in their order and turned like you set them there (Use my spots doesn't need to be on)"></span>
             <select id="bSlot"></select>
@@ -468,6 +468,7 @@
       <div class="head"><h1>Custom</h1><p>Extra options and fixes. Everything saves as you change it.</p></div>
       <div class="ctabs" id="customTabs" role="tablist">
         <button class="tteam on" data-ctab="options" role="tab"><svg class="i" data-icon="sparkles"></svg>Options</button>
+        <button class="tteam" data-ctab="multi" role="tab"><svg class="i" data-icon="copy"></svg>MultiAcc</button>
         <button class="tteam" data-ctab="debug" role="tab"><svg class="i" data-icon="bug"></svg>DeBug</button>
       </div>
       <div class="ctab on" data-ctab="options">
@@ -481,6 +482,23 @@
         <h3>Dungeon</h3>
         <div class="row" style="margin-top:10px" data-tip="A Discord webhook that only gets one message: a picture of the chest screen, right before the chests are opened. Nothing else is sent to it. Your main links under Settings still get their messages as before"><div class="lbl">Chest webhook<small>Only sends a picture of the chests, right before opening them</small></div></div>
         <div class="row"><input type="text" id="chestHook" placeholder="https://discord.com/api/webhooks/…" style="flex:1"><button class="btn" data-cmd="testChestHook"><svg class="i" data-icon="send"></svg>Send test</button></div>
+      </div>
+      </div>
+
+      <div class="ctab" data-ctab="multi">
+      <div class="pane">
+        <h3>Accounts</h3>
+        <div class="row"><button class="btn sm" data-cmd="singleton"><svg class="i" data-icon="copy"></svg>Process</button></div>
+        <label class="toggle" data-key="multiFrames"><span>Small windows for extra accounts</span><i class="switch"></i></label>
+        <label class="toggle" data-key="multiFarm"><span>Farm with all accounts</span><i class="switch"></i></label>
+        <label class="toggle" data-key="multiApart"><span>Separate windows<small>On: each small window sits on its own and can be dragged anywhere. Off: they're attached to the macro and move with it</small></span><i class="switch"></i></label>
+      </div>
+      <div class="pane">
+        <h3>Manager</h3>
+        <div class="ram-head"><select id="multiView" aria-label="What the lists below pick for each account"><option value="0">Build order</option><option value="1">Placing area</option><option value="2">Defense spots</option></select><h3>RAM</h3></div>
+        <div id="ramRows"><p class="hint">No Roblox open</p></div>
+        <div class="row ram-pc"><div class="lbl">Left on this PC<small id="ramOf"></small></div><b id="ramFree">…</b></div>
+        <div class="bar"><div class="bar-fill" id="ramBar" style="width:0"></div></div>
       </div>
       </div>
 

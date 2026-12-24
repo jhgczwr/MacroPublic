@@ -21,7 +21,7 @@ OrderGo(i) {
     AddLog("Order list " i "/" cfg["order"].Length ": " OrderModeName(e.mode) " for " OrderTime(e.mins))
 }
 
-OrderDue() => OrderOn() && orderIdx >= 1 && orderIdx <= cfg["order"].Length
+OrderDue() => OrderOn() && !MultiSolo() && orderIdx >= 1 && orderIdx <= cfg["order"].Length
     && A_TickCount - orderSince >= cfg["order"][orderIdx].mins * 60000
 
 OrderNext() {

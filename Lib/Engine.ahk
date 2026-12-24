@@ -161,13 +161,13 @@ Det(name, &x := "", &y := "") {
 }
 
 LobbyByText(&x := "", &y := "") {
-    static last := -9999, hit := false, told := false
-    if A_TickCount - last < 2500 {
+    static last := -9999, hit := false, told := false, win := ""
+    if win = RBX && A_TickCount - last < 2500 {
         if hit
             x := 767, y := 522
         return hit
     }
-    last := A_TickCount, hit := false
+    last := A_TickCount, hit := false, win := RBX
     try {
         WinGetClientPos &ox, &oy, , , RBX
         txt := OCR.FromRect(ox + 735, oy + 472, 65, 32, OcrLang(), {scale: 3, grayscale: true}).Text
@@ -260,7 +260,7 @@ EngineRun() {
     loop {
         try {
             Chk()
-            Tick()
+            MultiSolo() ? MultiSoloTick() : Tick()
             errors := 0
         } catch PartyRejoin as err {
             ReleaseKeys()
@@ -315,6 +315,7 @@ Tick() {
     }
     if CheckConnection()
         return
+    MultiLeechTick()
     Snap()
     static cardAt := 0
     if PlayerCardUp() || A_TickCount - cardAt > 1500 && (cardAt := A_TickCount) && PlayerCardFind(&cx, &cy) {
@@ -2953,7 +2954,7 @@ AnswerLeave(finish) {
 
 HandleDungeonPopups() {
     global bossDone, chestsDone
-    static lastCleared := 0, cancels := 0, firstCancel := 0
+    static cleared := Map(), cancels := 0, firstCancel := 0
     if LeavePopupUp() {
         if cfg["saveChests"] && !chestsDone {
             if A_TickCount - firstCancel > 180000
@@ -2970,7 +2971,7 @@ HandleDungeonPopups() {
         Step("finishing the dungeon")
         AnswerLeave(true)
         Wait(1500)
-        if A_TickCount - lastCleared > 120000 {
+        if A_TickCount - cleared.Get(RBX, -120001) > 120000 {
             stat.dungeons++
             UpdateStats()
             AddLog("Dungeon cleared!")
@@ -2978,7 +2979,7 @@ HandleDungeonPopups() {
                 [["Rewards this dungeon", LootText(dungeonLoot)], ["Since Start", LootText(chestLoot)]])
             global dungeonLoot := Map(), lostRooms := Map(), lastRoomI := 0
         }
-        lastCleared := A_TickCount, cancels := 0
+        cleared[RBX] := A_TickCount, cancels := 0
         chestsDone := false, bossDone := false
         if !Det("EndScreen")
             Clk(666, 145)
@@ -3039,20 +3040,27 @@ LoadStage(knownMap := "", knownDepth := "", lenient := false, fromRoom := false)
     UpdateMapLabel()
     if knownMap != ""
         AddLog("Map: " knownMap (knownDepth != "" ? ", depth " knownDepth : "") (NightmareMode() ? "  (Nightmare mode)" : fromRoom ? "  (from the room panel)" : "  (from the stage picked)"))
-    checked := knownMap = "" || NightmareMode()
-    t0 := A_TickCount, waitShot := false
+    ld := {checked: knownMap = "" || NightmareMode(), t0: A_TickCount, shot: false, lenient: lenient, fromRoom: fromRoom}
+    if MultiSoloLoad(ld)
+        return
+    if LoadWait(ld) = "loaded"
+        LoadDone()
+}
+
+LoadWait(ld, stopAt := 0) {
+    global curMap, mapHow
     loop {
         Snap()
-        if curMap = "Unknown" || !checked {
+        if curMap = "Unknown" || !ld.checked {
             name := MatchLoadingScreen()
             if name = "" && curMap = "Unknown"
                 name := MapFromBanner(), mapHow := "map banner"
             if name != "" && curMap = "Unknown" {
                 curMap := name
-                AddLog("Map: " name (curDepth != "" ? ", depth " curDepth : "") "  (" mapHow ", " Round((A_TickCount - t0) / 1000, 1) "s)")
+                AddLog("Map: " name (curDepth != "" ? ", depth " curDepth : "") "  (" mapHow ", " Round((A_TickCount - ld.t0) / 1000, 1) "s)")
                 UpdateMapLabel()
             } else if name != "" && mapHow != "scenery picture" {
-                checked := true
+                ld.checked := true
                 if name != curMap {
                     AddLog("The room panel said " curMap ", the loading screen says " name ". Going with " name)
                     curMap := name
@@ -3060,30 +3068,35 @@ LoadStage(knownMap := "", knownDepth := "", lenient := false, fromRoom := false)
                 }
             }
         }
-        enterUp := fromRoom && Det("Enter")
-        roomsUp := fromRoom && !enterUp && IsLoaded() && ScanRooms().Length
-        if (IsLoaded() && !enterUp && !roomsUp) || (lenient && InStageWorld())
-            break
-        if A_TickCount - t0 > 6000 && (enterUp || roomsUp || SpecialScreen() || ScanRooms().Length || Det("FinishDungeon")) {
+        enterUp := ld.fromRoom && Det("Enter")
+        roomsUp := ld.fromRoom && !enterUp && IsLoaded() && ScanRooms().Length
+        if (IsLoaded() && !enterUp && !roomsUp) || (ld.lenient && InStageWorld())
+            return "loaded"
+        if A_TickCount - ld.t0 > 6000 && (enterUp || roomsUp || SpecialScreen() || ScanRooms().Length || Det("FinishDungeon")) {
             if enterUp
                 AddLog("The room's Enter button is still there (it didn't go in): picking the room again")
             else if roomsUp
                 AddLog("The room didn't load (the game couldn't teleport you yet): picking the room again")
-            return
+            return ""
         }
-        if A_TickCount - t0 > 30000 && !waitShot {
-            waitShot := true
+        if A_TickCount - ld.t0 > 30000 && !ld.shot {
+            ld.shot := true
             AddLog("Still waiting for the stage after 30s. Send Logs\load_wait_....bmp in Discord if it stays like this")
             SaveDebugShot("load_wait")
         }
-        if A_TickCount - t0 > 120000 {
+        if A_TickCount - ld.t0 > 120000 {
             AddLog("The map took over 2 minutes to load")
-            return
+            return ""
         }
         if CheckConnection()
-            return
+            return ""
+        if stopAt && A_TickCount >= stopAt
+            return "wait"
         Wait(150)
     }
+}
+
+LoadDone() {
     if curMap = "Unknown" && !FoolMode() {
         said := Trim(RegExReplace(lastMapRaw, "\s+", " "))
         AddLog("Couldn't tell which map this is, using the auto pattern" (said != "" ? ". Last text read: " SubStr(said, 1, 80) : ""))
@@ -3878,7 +3891,7 @@ MapNames() {
 IsLoaded() => Det("VoteStart") || Det("Yen") || Det("Units") || GreenBarAt(320, 60)
 
 PlayStage() {
-    global stageActive, stageStart, placedUnits, lastResult, postStage, curMap, allPlaced, slotPrice, mapHow
+    global stageActive, stageStart, placedUnits, lastResult, postStage, curMap, allPlaced, slotPrice, mapHow, multiAskLater
     if !stageActive {
         if FoolMode()
             SummerRoundMap()
@@ -3900,7 +3913,7 @@ PlayStage() {
             AddLog("Couldn't read the map's name in the round, using the auto pattern" (said != "" ? ". Last text read: " SubStr(said, 1, 80) : ""))
             SaveDebugShot("map_unknown")
         }
-        if cfg.Get("mode", "Dungeon") = "Dungeon"
+        if cfg.Get("mode", "Dungeon") = "Dungeon" && !multiMapSure
             DungeonTitleCheck()
         if ICMode() && curMap = "Unknown" {
             curMap := "Infinity Castle"
@@ -3908,6 +3921,7 @@ PlayStage() {
         }
         postStage := 0
         InfRoundReset()
+        MultiSoloRound()
         stageActive := true
         stageStart := A_TickCount
         lastResult := ""
@@ -3925,17 +3939,33 @@ PlayStage() {
             NightmareRememberPath()
             NightmareDefenses()
         }
+        if MultiSolo()
+            return MultiSoloBuild()
+        if MultiTeam()
+            MultiReady()
         WaitForVote()
-        if NightmareMode() && cfg.Get("nmAskStart", 0) && !nightmareAsked
-            NightmareAskStart()
+        if NightmareMode() && cfg.Get("nmAskStart", 0) && !nightmareAsked {
+            if MultiTeam() && Det("VoteStart")
+                nightmareAsked := true, multiAskLater := true
+            else
+                NightmareAskStart()
+        }
         ctx := NewPlaceCtx()
-        if BuildMode()
+        if MultiTeam()
+            MultiStage(ctx)
+        else if MultiLeech(multiBig)
+            AddLog("The main account is set to leech (Custom > MultiAcc): not placing anything")
+        else if BuildMode()
             RunBuildOrder(ctx)
         else
             PlaceAll(ctx)
     }
+    if MultiSolo()
+        return MultiSoloBuild()
     allPlaced := true
     UpgradeAndWatch()
+    if MultiTeam()
+        MultiRoundEnd()
 }
 
 FollowCamera() {
@@ -4360,6 +4390,10 @@ SettingsInTheWay() {
 
 WaitForVote() {
     global stageStart
+    if MultiSolo() {
+        stageStart := A_TickCount
+        return
+    }
     Step("waiting for the game to start")
     t0 := A_TickCount
     while Det("VoteStart") {
@@ -5448,6 +5482,10 @@ PlaceSlotAt(ctx, n, need) {
             ctx.over := true
             return newUnits
         }
+        if ctx.HasOwnProp("till") && A_TickCount >= ctx.till {
+            ctx.why := "time"
+            return newUnits
+        }
         ready := SlotReady(n)
         if ready && poorRounds < 120 && !EnoughYen(n)
             ready := false, poorRounds++
@@ -5468,6 +5506,13 @@ PlaceSlotAt(ctx, n, need) {
                 else if blind >= 20 && !toldBlind
                     AddLog("Slot " n ": its card looks greyed out, but the yen or its price can't be read. Trying to place it anyway"), toldBlind := true
                 blind := 0, rich := 0
+            } else if ctx.HasOwnProp("till") {
+                if rich || blind {
+                    Wait(300)
+                    continue
+                }
+                ctx.why := "yen"
+                return newUnits
             } else if ctx.build && A_TickCount - greySince < 360000 {
                 NightmareCharmTick()
                 Step("build order: waiting for yen to place slot " n (yen >= 0 && cost > 0 ? "  (" yen " / " cost ")" : ""))
@@ -5560,6 +5605,10 @@ PlaceSlotAt(ctx, n, need) {
                 if !SlotRoom(n, 1)
                     return newUnits
             }
+        }
+        if poor && got < need && ctx.HasOwnProp("till") {
+            ctx.why := "yen"
+            return newUnits
         }
         if poor && got < need {
             poorRounds++, hillFail := 0
@@ -5878,6 +5927,7 @@ RunBuildOrder(ctx) {
             return
         }
         NightmareCharmTick()
+        MultiLeechTick()
         AddLog("Step " i ": " StepText(st))
         if st.kind = "place" {
             FreeGoneSpots(ctx)
@@ -5950,7 +6000,7 @@ StepText(st) {
     if st.kind = "wait"
         return "Wait " st.count " second" (st.count = 1 ? "" : "s")
     if st.kind = "hordes"
-        return "Press " (st.count = 3 ? "Yes" : "Ask") " next to Auto Hordes (Nightmare)"
+        return "Press " (st.count = 3 ? "Yes" : "No") " next to Auto Hordes (Nightmare)"
     if st.kind = "walls"
         return "Walls on your Wall spots: " (st.HasOwnProp("rep") && st.rep ? "again every " st.count " s until VICTORY / DEFEAT" : "once") " (Nightmare)"
     if st.kind = "charm"
@@ -6508,7 +6558,7 @@ NoPlace(x, y, pad := 6) {
 }
 
 PlaceBox() {
-    f := StrSplit(cfg.Has("placeBox") ? cfg["placeBox"] : "", ",", " ")
+    f := StrSplit(MultiVal("placeBox"), ",", " ")
     if f.Length = 4 && IsInteger(f[1]) && IsInteger(f[2]) && IsInteger(f[3]) && IsInteger(f[4])
         return [Integer(f[1]), Integer(f[2]), Integer(f[3]), Integer(f[4])]
     return [180, 150, 600, 450]
@@ -6893,6 +6943,8 @@ TryPlace(x, y, slot) {
         return false
     }
     if NearDefense(x, y)
+        return false
+    if y < 180 && x > 290 && x < 560 && MultiFarming() && Det("VoteStart")
         return false
     CardsPause()
     ClearVote()
@@ -7492,7 +7544,7 @@ ClosePanel() {
     WaitFor(() => !PanelOpen(), 1000, 100)
 }
 
-UpgradeAndWatch() {
+UpgradeAndWatch(stopAt := 0) {
     lastAfk := A_TickCount
     hudMiss := 0, hudSeen := false
     loop {
@@ -7509,7 +7561,8 @@ UpgradeAndWatch() {
             AddLog("The stage looks over but the end screen wasn't recognised")
             return
         }
-        if BuildMode() {
+        MultiLeechTick()
+        if BuildMode() || MultiLeech(multiBig) {
             busy := false
             AbilityPass()
             WantAutoPass()
@@ -7534,16 +7587,19 @@ UpgradeAndWatch() {
         NightmareCharmTick()
         if CheckConnection()
             return
+        if stopAt && A_TickCount >= stopAt
+            return
         Wait(!busy ? 700 : lastGain ? 200 : 1500)
     }
 }
 
 TopUpUnits() {
-    static lastTry := Map(), tries := Map(), stageMark := -1
+    static mem := Map()
     if FoolRandom()
         return false
-    if stageMark != stageStart
-        lastTry := Map(), tries := Map(), stageMark := stageStart
+    if !mem.Has(RBX) || mem[RBX].mark != stageStart
+        mem[RBX] := {mark: stageStart, last: Map(), tries: Map()}
+    lastTry := mem[RBX].last, tries := mem[RBX].tries
     topPrio := 99
     for u in placedUnits
         if !u.maxed && !u.capped && !u.lost && cfg["slots"][u.slot].up
@@ -7572,10 +7628,10 @@ TopUpUnits() {
 }
 
 UpgradesDoneHint() {
-    static told := -1
-    if told = stageStart
+    static told := Map()
+    if told.Get(RBX, -1) = stageStart
         return
-    told := stageStart
+    told[RBX] := stageStart
     off := ""
     for i, sl in cfg["slots"]
         if sl.on && sl.count > 0 && !sl.up && CountPlaced(i)
@@ -8378,10 +8434,10 @@ TryAutoOn(u) {
 }
 
 WantAutoPass() {
-    static lastAt := 0
-    if A_TickCount - lastAt < 45000
+    static lastAt := Map()
+    if A_TickCount - lastAt.Get(RBX, -45000) < 45000
         return
-    lastAt := A_TickCount
+    lastAt[RBX] := A_TickCount
     for u in placedUnits.Clone() {
         if !u.HasOwnProp("wantAuto") || !u.wantAuto || u.lost || StageOver()
             continue
@@ -8657,10 +8713,10 @@ WaitStep(secs) {
 }
 
 AbilityPass() {
-    static lastAt := 0
-    if !cfg["autoAbility"] || A_TickCount - lastAt < 90000
+    static lastAt := Map()
+    if !cfg["autoAbility"] || A_TickCount - lastAt.Get(RBX, -90000) < 90000
         return
-    lastAt := A_TickCount
+    lastAt[RBX] := A_TickCount
     for u in placedUnits.Clone() {
         if u.lost || (u.HasOwnProp("abilityChecks") && u.abilityChecks >= 3) || StageOver()
             continue
@@ -8778,6 +8834,10 @@ HandleEnd() {
             defeatStreak++
         need := Max(1, cfg.Get("stopDefeats", 1))
         if lastResult = "loss" && cfg["stopAfterDefeat"] {
+            if defeatStreak >= need && MultiRetire("Defeat " defeatStreak " in a row") {
+                ClickDet("EndScreen", 0, -35)
+                return
+            }
             if defeatStreak >= need {
                 AddLog("Defeat " defeatStreak " in a row, stopping (Stop after " need " defeat" (need = 1 ? "" : "s") " in a row)")
                 SendWebhook("Stopped after " defeatStreak " defeat" (defeatStreak = 1 ? "" : "s") " in a row", Summary(), 0xDC2626)
@@ -8865,10 +8925,10 @@ EndByColourLog() {
 }
 
 EndButtonsSeen(now := false) {
-    static last := 0, was := false
-    if !now && A_TickCount - last < 1500
+    static last := 0, was := false, win := ""
+    if !now && win = RBX && A_TickCount - last < 1500
         return was
-    last := A_TickCount
+    last := A_TickCount, win := RBX
     was := FindOpenDungeon(&bx, &by) || (NextByColour(&bx, &by) && (XpPanelUp() || PeopleListOver() || NightmareMode() && NightmareExtraPanel()) && !VoteOnScreen())
     return was
 }
@@ -9107,6 +9167,7 @@ RecordRun() {
     took := FmtTime(A_TickCount - stageStart)
     word := inf ? "Infinite over" (infWave ? " at wave " infWave : "") : (challengeOn ? "Challenge: " : "") (lastResult = "win" ? "Victory" : lastResult = "loss" ? "Defeat" : "Run finished")
     AddLog(word " on " curMap " in " took)
+    MultiCount()
     UpdateStats()
     if cfg["hookRuns"] {
         total := stat.wins + stat.losses
@@ -9615,6 +9676,8 @@ IsAppNav(txt) {
 
 CheckConnection(force := false) {
     global stageActive, wdBusy, wdRoundAt
+    if MultiSolo() && multiBig != 1
+        return MultiExtraConnection(force)
     if !force && WinExist(RBX) && !IsDisconnected()
         return false
     if !force && WinExist(RBX) && SameAccount(discoText)
@@ -9704,6 +9767,8 @@ ReconnectHere() {
 RejoinToLobby() {
     global stageActive
     stageActive := false
+    if MultiSolo() && multiBig != 1
+        return MultiExtraConnection(true)
     pid := 0
     try pid := WinGetPID(RBX)
     try WinClose RBX

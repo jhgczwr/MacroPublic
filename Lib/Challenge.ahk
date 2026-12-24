@@ -9,7 +9,7 @@ ChallengeLobby() {
 }
 
 ChallengeDue() {
-    if challengeOn || !cfg.Has("autoChallenge") || !cfg["autoChallenge"]
+    if challengeOn || MultiSolo() || !cfg.Has("autoChallenge") || !cfg["autoChallenge"]
         return false
     if cfg.Has("mode") && cfg["mode"] = "Fool's Hunt"
         return false

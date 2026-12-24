@@ -1,5 +1,19 @@
 window.CHANGELOG = [
   {
+    v: "1.0.7",
+    date: "2026-12-23",
+    items: [
+      "New MultiAcc tab under Custom, for playing with more than one account",
+      "Process button: closes Roblox_SingletonEvent so you can open another Roblox. Press it before each extra one",
+      "Each extra Roblox snaps into its own small window. F1 snaps them all, and they minimize with the macro",
+      "Farm with all accounts: your accounts take turns in the same match. In Dungeon each account runs its own dungeon",
+      "Manager: pick a build order, placing area or defense spots for each account, choose the main window with the crown, drag to reorder, and see how much RAM each Roblox uses",
+      "L button: that account leeches. It places nothing and only jumps so it isn't kicked",
+      "Nightmare: replacing walls no longer leaves a wall's menu open, and goes on from the spot where the walls ran out",
+      "Build order: the Hordes step now has Press No instead of Press Ask. Steps you already had with Ask press No now",
+    ],
+  },
+  {
     v: "1.0.6",
     date: "2026-12-23",
     items: [

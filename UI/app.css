@@ -1211,3 +1211,27 @@ body[data-mode="Legend"] .now { display: flex; order: 2; align-items: center; ga
 body[data-mode="Legend"] .now > .trailbox { flex: 1; min-width: 0; }
 body[data-mode="Legend"] .now > .stats { flex: 0 0 110px; grid-template-columns: 1fr; }
 body:is([data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"]) #p-dash .log { min-height: 100px; flex: 1 0 100px; }
+#ramRows .row { min-height: 26px; }
+.ram-head { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 4px; }
+.ram-head h3 { font: var(--bw) 15px var(--big); }
+#ramRows select { width: 134px; }
+#multiView { width: 152px; height: 24px; margin: 0 -18px 0 0; padding: 0; border: 0; background: transparent; font: var(--bw) 15px var(--big); cursor: pointer; }
+#multiView option { font: 14px var(--txt); }
+#ramRows select { height: 26px; padding: 0 5px 0 8px; font-size: 13px; }
+.ram-head h3:last-child, #ramRows .row > b { width: 72px; text-align: right; }
+#ramRows .row + .row, #ramRows .accts + .row { margin-top: 4px; }
+.acct.drag { cursor: grab; }
+.acct .grip { display: grid; place-items: center; width: 14px; margin-right: -4px; color: var(--cloud); opacity: .55; }
+.acct .grip svg.i { width: 14px; height: 14px; }
+.acct.drag:hover .grip { opacity: 1; }
+.acct.dragging { border-radius: 8px; background: color-mix(in srgb, var(--acc) 25%, transparent); }
+.accts.sorting, .accts.sorting * { cursor: grabbing; }
+.crown svg.i { width: 11px; height: 11px; display: block; margin: 0 auto; }
+.crown.on { background: var(--acc); border-color: var(--cloud); color: var(--cloud); cursor: default; }
+#ramRows .row b, .ram-pc b { font-variant-numeric: tabular-nums; }
+.ram-pc { margin: 6px 0; }
+#ramFree.low { color: var(--bad); }
+.leech { width: 20px; height: 20px; margin-left: 8px; padding: 0; border: 1.5px solid var(--cloud); border-radius: 50%; background: transparent; color: var(--cloud); font: 700 11px/1 var(--txt); cursor: pointer; vertical-align: middle; }
+.leech:hover { background: color-mix(in srgb, var(--acc) 30%, transparent); }
+.leech.on { background: var(--good); border-color: var(--good); color: var(--paper); }
+.row:has(.leech.on:not(.crown)) select { opacity: .45; }

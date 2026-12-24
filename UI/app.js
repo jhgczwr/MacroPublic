@@ -238,11 +238,11 @@ function sortable(list, onMove) {
   if (list._sortable) return;
   list._sortable = true;
   list.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target.closest("button, .switch")) return;
-    const item = e.target.closest(".item.drag");
+    if (e.button !== 0 || e.target.closest("button, select, .switch")) return;
+    const item = e.target.closest(".item.drag, .acct.drag");
     if (!item || item.parentElement !== list) return;
     e.preventDefault();
-    const rows = () => [...list.children].filter((c) => c.classList.contains("item"));
+    const rows = () => [...list.children].filter((c) => c.matches(".item, .acct"));
     const from = rows().indexOf(item), startY = e.clientY;
     let moving = false;
     const move = (ev) => {
@@ -339,7 +339,7 @@ function stepText(st) {
   if (st.kind === "auto" && +st.manual) return `Press E for slot ${st.slot}'s ability ${+st.count || 1} time${+st.count == 1 ? "" : "s"} (Manual), ` + (+st.units ? `unit ${st.units} only` : "all units") + (+st.rep ? `, again every ${+st.repSecs || 30} s until the round ends` : "");
   if (st.kind === "auto") return `Turn on slot ${st.slot}'s ability (Auto), ` + (+st.units ? `unit ${st.units} only` : "all units");
   if (st.kind === "wait") return `Wait ${st.count} second${st.count == 1 ? "" : "s"}`;
-  if (st.kind === "hordes") return `Press ${+st.count === 3 ? "Yes" : "Ask"} next to Auto Hordes (Nightmare)`;
+  if (st.kind === "hordes") return `Press ${+st.count === 3 ? "Yes" : "No"} next to Auto Hordes (Nightmare)`;
   if (st.kind === "walls") return "Walls on your Wall spots: " + (+st.rep ? `again every ${st.count} s until VICTORY / DEFEAT` : "once") + " (Nightmare)";
   if (st.kind === "charm") return `Charm ${st.slot}: ` + (+st.rep ? `click every ${st.count} s until VICTORY / DEFEAT` : "click once") + " (Nightmare)";
   if (st.kind === "yen") return `Wait until you have ${(+st.amount).toLocaleString("en-US")} yen`;
@@ -415,7 +415,7 @@ function editStep(i) {
     if (+st.onSlot) { $("#bOnSlot").value = +st.onSlot; $("#bOnUnit").value = +st.onUnit || 1; }
     $("#bClicks").value = +st.count || 1; $("#bCharmSecs").value = +st.repSecs || 30;
   } else if (k === 6) $("#bWait").value = +st.count || 10;
-  else if (k === 8) $("#bHordes").value = +st.count === 3 ? "3" : "2";
+  else if (k === 8) $("#bHordes").value = +st.count === 3 ? "3" : "1";
   else if (k === 9 || k === 10) {
     if (k === 9) $("#bCharm").value = +st.slot || 1;
     on("#bRepeat", st.rep); $("#bCharmSecs").value = +st.rep ? +st.count || 30 : 30;
@@ -480,7 +480,7 @@ function initBuilder() {
       return;
     }
     if (bKind === 8) {
-      add({ kind: "hordes", slot: 1, count: $("#bHordes").value === "3" ? 3 : 2, up: 0, units: 0 });
+      add({ kind: "hordes", slot: 1, count: $("#bHordes").value === "3" ? 3 : 1, up: 0, units: 0 });
       return;
     }
     if (bKind === 9) {
@@ -1647,7 +1647,7 @@ function renderAll() {
 
 function buildCode(list) {
   const up = (n) => (n == -2 ? "auto" : n < 0 ? "max" : n);
-  return "AA build: " + list.map((st) => st.kind === "prio" ? `T${st.slot}p${+st.prio || 1}` + (+st.units ? "n" + st.units : "") : st.kind === "auto" ? `Z${st.slot}` + (+st.units ? "n" + st.units : "") + (+st.manual ? "m" + (+st.count || 1) + (+st.rep ? "e" + (+st.repSecs || 30) : "") + (+st.onSlot ? "t" + st.onSlot + (+st.onUnit > 1 ? "o" + st.onUnit : "") : "") : "") : st.kind === "wait" ? `S${st.count}` : st.kind === "hordes" ? `H${+st.count === 3 ? "y" : "a"}` : st.kind === "charm" ? `C${st.slot}` + (+st.rep ? "e" + st.count : "") : st.kind === "walls" ? "L" + (+st.rep ? "e" + st.count : "") : st.kind === "yen" ? `Y${st.amount}` : st.kind === "buff" ? `B${st.slot}s${st.secs}` + (+st.pairs ? "p" : "") : isPair(st) ? `${st.kind === "wenda" ? "W" : "E"}${st.slot}` + (st.up ? "u" + up(st.up) : "") + (pairSecs(st) !== 30 ? "s" + pairSecs(st) : "") + (pairGap(st) !== 4 ? "g" + pairGap(st) : "") : st.kind === "ability"
+  return "AA build: " + list.map((st) => st.kind === "prio" ? `T${st.slot}p${+st.prio || 1}` + (+st.units ? "n" + st.units : "") : st.kind === "auto" ? `Z${st.slot}` + (+st.units ? "n" + st.units : "") + (+st.manual ? "m" + (+st.count || 1) + (+st.rep ? "e" + (+st.repSecs || 30) : "") + (+st.onSlot ? "t" + st.onSlot + (+st.onUnit > 1 ? "o" + st.onUnit : "") : "") : "") : st.kind === "wait" ? `S${st.count}` : st.kind === "hordes" ? `H${+st.count === 3 ? "y" : "n"}` : st.kind === "charm" ? `C${st.slot}` + (+st.rep ? "e" + st.count : "") : st.kind === "walls" ? "L" + (+st.rep ? "e" + st.count : "") : st.kind === "yen" ? `Y${st.amount}` : st.kind === "buff" ? `B${st.slot}s${st.secs}` + (+st.pairs ? "p" : "") : isPair(st) ? `${st.kind === "wenda" ? "W" : "E"}${st.slot}` + (st.up ? "u" + up(st.up) : "") + (pairSecs(st) !== 30 ? "s" + pairSecs(st) : "") + (pairGap(st) !== 4 ? "g" + pairGap(st) : "") : st.kind === "ability"
     ? `A${st.slot}w${st.wave}` + (+st.units ? "n" + st.units : "") + (+st.every < 0 ? "a" : +st.every ? "e" + st.every : "")
     : st.kind === "place"
     ? `P${st.slot}x${st.count}` + (st.up ? "u" + up(st.up) : "") + (+st.hill ? "h" : "") + (+st.farm ? "f" : "") + (+st.near ? "r" + st.near + (+st.nearUnit > 1 ? "o" + st.nearUnit : "") : "")
@@ -1661,7 +1661,7 @@ function parseBuildCode(text) {
     if ((m = /^([EW])([1-6])(?:u(max|auto|\d{1,2}))?(?:s(\d{2,3}))?(?:g(\d{1,2}))?$/i.exec(tok))) { out.push({ kind: m[1].toUpperCase() === "W" ? "wenda" : "erwin", slot: +m[2], count: 4, up: m[3] ? (m[3].toLowerCase() === "max" ? -1 : m[3].toLowerCase() === "auto" ? -2 : Math.min(10, +m[3])) : 0, secs: m[4] ? Math.max(10, Math.min(120, +m[4])) : 30, gap: m[5] ? Math.max(1, Math.min(30, +m[5])) : 4 }); continue; }
     if ((m = /^T([1-6])p([1-9]|1[01])(?:n(\d{1,2}))?$/i.exec(tok))) { out.push({ kind: "prio", slot: +m[1], count: +m[2], prio: +m[2], up: 0, units: Math.min(20, +m[3] || 0) }); continue; }
     if ((m = /^Z([1-6])(?:n(\d{1,2}))?(?:m(\d{1,3})(?:e(\d{1,4}))?(?:t([1-6])(?:o(\d{1,2}))?)?)?$/i.exec(tok))) { out.push(m[3] ? { kind: "auto", slot: +m[1], count: Math.max(1, Math.min(999, +m[3])), up: 0, units: Math.min(20, +m[2] || 0), manual: 1, rep: m[4] ? 1 : 0, repSecs: m[4] ? Math.max(1, Math.min(3600, +m[4])) : 30, onSlot: +m[5] || 0, onUnit: Math.max(1, Math.min(20, +m[6] || 1)) } : { kind: "auto", slot: +m[1], count: 1, up: 0, units: Math.min(20, +m[2] || 0) }); continue; }
-    if ((m = /^H([ay])$/i.exec(tok))) { out.push({ kind: "hordes", slot: 1, count: m[1].toLowerCase() === "y" ? 3 : 2, up: 0, units: 0 }); continue; }
+    if ((m = /^H([any])$/i.exec(tok))) { out.push({ kind: "hordes", slot: 1, count: m[1].toLowerCase() === "y" ? 3 : 1, up: 0, units: 0 }); continue; }
     if ((m = /^L(?:e(\d{1,4}))?$/i.exec(tok))) { out.push({ kind: "walls", slot: 1, count: m[1] ? Math.max(1, Math.min(3600, +m[1])) : 30, up: 0, units: 0, rep: m[1] ? 1 : 0 }); continue; }
     if ((m = /^C([1-3])(?:e(\d{1,4}))?$/i.exec(tok))) { out.push({ kind: "charm", slot: +m[1], count: m[2] ? Math.max(1, Math.min(3600, +m[2])) : 30, up: 0, units: 0, rep: m[2] ? 1 : 0 }); continue; }
     if ((m = /^S(\d{1,4})$/i.exec(tok))) { if (+m[1] > 0) out.push({ kind: "wait", slot: 1, count: Math.min(3600, +m[1]), up: 0, units: 0 }); continue; }
@@ -1763,7 +1763,7 @@ $("#customTabs").addEventListener("click", (e) => { const b = e.target.closest("
       '<ul>' + (u.items || []).map((t) => '<li>' + esc(t) + '</li>').join("") + '</ul>' +
     '</div>').join("");
 })();
-try { const t = localStorage.getItem("ctab"); if (t === "debug") showCtab(t); } catch (e) {}
+try { const t = localStorage.getItem("ctab"); if (t === "debug" || t === "multi") showCtab(t); } catch (e) {}
 
 const DBG_STEPS = [
   ["Focus Roblox", "Brings Roblox to the front and puts the pointer on the camera click spot (400, 300)"],
@@ -1829,6 +1829,7 @@ function dbgShow(list, key, state, text) {
 }
 renderDbg();
 
+let ramLast = null;
 window.ui = {
   gridBg(url) { S.gridBg = url; renderGridEd(); renderNmSpotsEd(); toast("Game picture taken", "good"); },
   init(state) {
@@ -1911,13 +1912,93 @@ window.ui = {
   },
   toast(msg, kind) { toast(msg, kind); },
   roblox(on) { document.body.classList.toggle("has-roblox", !!on); },
+  ram(d) {
+    const size = (mb) => mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : Math.round(mb) + " MB";
+    ramLast = d;
+    if ($("#ramRows .sorting")) return;
+    const rows = d.rows || [], box = $("#ramRows"), teams = (S && S.teams && S.teams.list) || [{ name: "Team 1" }];
+    const view = +((S && S.cfg.multiView) || 0), head = $("#multiView");
+    if (document.activeElement !== head) head.value = view;
+    head.onchange = () => { setVal("multiView", +head.value); head.blur(); window.ui.ram(ramLast); };
+    const sets = view && S ? (view === 1 ? boxSaves().map((s) => [s.name, s.box.join(",")]) : nmSetups().map((s) => [s.name, s.txt])) : [];
+    const pickKey = view === 1 ? "multiAreas" : "multiSpots";
+    const picks = Object.fromEntries(String((S && S.cfg[pickKey]) || "").split("|").filter(Boolean).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]));
+    const mine = !view || !S ? "" : view === 1 ? placeBox().join(",") : nmSpotsText(nmSpotsGet());
+    const key = JSON.stringify([rows.map((r) => [r.id, r.main, r.name, r.n, r.team, r.leech, r.tally]), teams.map((t) => t.name), view, sets, picks, mine]);
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      const setPick = (r) => {
+        const at = r.n === 1 ? sets.findIndex((s) => s[1] === mine) : sets.findIndex((s) => s[0] === picks[r.n]);
+        const none = r.n > 1 ? "Same as main" : view === 1 ? "Not a saved area" : mine ? "Not a saved setup" : "No spots picked";
+        return '<select data-n="' + r.n + '" aria-label="' + esc((view === 1 ? "Placing area for " : "Defense spots for ") + r.name) + '" data-tip="' + (view === 1 ? "Save areas on the Units page: Placing Area" : "Save setups in ModeConfig: Nightmare, My defense spots") + '">' +
+          '<option value="-1">' + none + "</option>" + sets.map((s, i) => '<option value="' + i + '"' + (i === at ? " selected" : "") + ">" + esc(s[0]) + "</option>").join("") +
+          (sets.length ? "" : "<option disabled>Nothing saved yet</option>") + "</select>";
+      };
+      const pick = (r) => !r.n ? "" : view ? setPick(r) : '<select data-n="' + r.n + '" aria-label="Build order for ' + esc(r.name) + '" data-tip="The team (units and build order) from the Units page">' +
+        (r.n > 1 ? '<option value="0">Same as main</option>' : "") +
+        teams.map((t, i) => '<option value="' + (i + 1) + '"' + (+r.team === i + 1 ? " selected" : "") + ">" + esc(t.name) + "</option>").join("") + "</select>";
+      const leech = (r) => !r.n ? "" : '<button class="leech' + (+r.leech ? " on" : "") + '" data-n="' + r.n + '" aria-pressed="' + !!+r.leech + '" aria-label="' + esc(r.name) + ' leeches" data-tip="Leech: ' + (+r.leech ? "On" : "Off") + '">L</button>';
+      const movable = rows.length > 1 && rows.every((r) => r.n);
+      const crown = (r) => rows.length < 2 ? "" : '<button class="leech crown' + (+r.main ? " on" : "") + '" data-id="' + r.id + '" aria-pressed="' + !!+r.main + '" aria-label="' + (+r.main ? esc(r.name) + " is the main window" : "Make " + esc(r.name) + " the main window") + '" data-tip="' + (+r.main ? "Main window" : "Make this the main window") + '">' + icon("crown") + "</button>";
+      const row = (name, extra, tag, acct) => '<div class="row' + (acct ? " acct" + (movable ? " drag" : "") : "") + '"' + (acct ? ' data-id="' + acct.id + '"' : "") + ">" + (acct && movable ? '<span class="grip" data-tip="Drag to move this account">' + icon("grip-vertical") + "</span>" : "") + '<div class="lbl">' + esc(name) + (tag || "") + "</div>" + extra + "<b></b></div>";
+      box.innerHTML = rows.length
+        ? '<div class="accts">' + rows.map((r) => row(r.name, pick(r), crown(r) + leech(r) + (r.tally ? "<small>" + esc(r.tally) + "</small>" : ""), r)).join("") + "</div>" + (rows.length > 1 ? row("All Robloxes together", "") : "")
+        : '<p class="hint">No Roblox open</p>';
+      if (movable) sortable(box.querySelector(".accts"), () => {
+        delete box.dataset.key;
+        send("multiOrder", { ids: [...box.querySelectorAll(".acct")].map((el) => +el.dataset.id) });
+      });
+      box.querySelectorAll(".crown").forEach((el) => { el.onclick = () => {
+        if (el.classList.contains("on")) return;
+        const id = +el.dataset.id;
+        send("multiMain", { id });
+        ramLast.rows.forEach((r) => { r.main = +r.id === id ? 1 : 0; });
+        window.ui.ram(ramLast);
+      }; });
+      box.querySelectorAll(".leech:not(.crown)").forEach((el) => { el.onclick = () => {
+        const on = !el.classList.contains("on");
+        el.classList.toggle("on", on); el.setAttribute("aria-pressed", on);
+        el.dataset.tip = HOVER_TIP.textContent = "Leech: " + (on ? "On" : "Off");
+        send("multiLeech", { n: +el.dataset.n, on: on ? 1 : 0 });
+      }; });
+      box.querySelectorAll("select").forEach((el) => { el.onchange = () => {
+        const n = +el.dataset.n, s = sets[+el.value];
+        if (!view) return send("multiTeam", { n, i: +el.value });
+        if (n > 1) {
+          if (s) picks[n] = s[0]; else delete picks[n];
+          setVal(pickKey, Object.keys(picks).map((k) => k + "=" + picks[k]).join("|"));
+        } else if (s && view === 1) {
+          const b = s[1].split(",").map(Number);
+          setVal("placeBox", b.every((v, i) => v === BOX_DEF[i]) ? "" : s[1]);
+          const cc = fitCut(placeCut(), b); if (cc) setVal("placeCut", cc.join(","));
+          renderGridEd();
+        } else if (s) { setVal("nmSpots", s[1]); renderNmSpotsEd(); }
+        window.ui.ram(ramLast);
+      }; });
+    }
+    box.querySelectorAll(".row > b").forEach((b, i) => {
+      const mb = i < rows.length ? rows[i].mb : d.sum;
+      b.textContent = mb ? size(mb) : "?";
+    });
+    $("#ramFree").textContent = d.total ? size(d.free) : "?";
+    $("#ramOf").textContent = d.total ? "of " + size(d.total) + " in total" : "";
+    const used = d.total ? 100 * (1 - d.free / d.total) : 0;
+    $("#ramBar").style.width = used + "%";
+    $("#ramFree").classList.toggle("low", used >= 90);
+  },
   units(slots, build, max) {
     S.cfg.slots = slots; S.cfg.build = build; S.maxCount = +max || 6;
     document.body.classList.toggle("fool-units", S.maxCount > 6);
     builderState();
     renderUnits(); renderBuild();
   },
-  teams(info) { S.teams = info; renderTeams(); renderBuild(); },
+  multiCfg(d) {
+    const area = d.placeBox !== (S.cfg.placeBox || "");
+    Object.assign(S.cfg, d);
+    if (area) { const cc = fitCut(placeCut(), placeBox()); if (cc) setVal("placeCut", cc.join(",")); renderGridEd(); }
+    renderNmSpotsEd();
+  },
+  teams(info) { S.teams = info; renderTeams(); renderBuild(); if (ramLast) window.ui.ram(ramLast); },
   spots(map, list, walkKind, walkText) {
     if (map !== spotMap) return;
     const el = $("#spotList");

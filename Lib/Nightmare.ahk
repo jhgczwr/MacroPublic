@@ -530,44 +530,47 @@ NightmareWallsStep(i, st) {
         return
     }
     rep := st.HasOwnProp("rep") && st.rep
-    n := NightmareWallsPlace(rep ? "every " st.count " s" : "step " i)
-    nightmareWalls := rep ? {gap: st.count, next: A_TickCount + st.count * 1000, rounds: 1, empty: n < 0} : ""
+    turn := {at: 1}
+    n := NightmareWallsPlace(rep ? "every " st.count " s" : "step " i, false, turn)
+    nightmareWalls := rep ? {gap: st.count, next: A_TickCount + st.count * 1000, rounds: 1, empty: n < 0, at: turn.at} : ""
     NightmareTimersShow()
 }
 
-NightmareWallsPlace(why, quiet := false) => NightmareSpotsPlace("Wall", why, quiet)
+NightmareWallsPlace(why, quiet := false, turn := "") => NightmareSpotsPlace("Wall", why, quiet, turn)
 NightmareDefItem(name) {
     for d in NIGHTMARE_DEFENSES()
         if d[2] = name
             return d
     return ""
 }
-NightmareSpotsPlace(name, why, quiet := false) {
+NightmareSpotsPlace(name, why, quiet := false, turn := "") {
     it := NightmareDefItem(name)
     spots := NmMySpots(name, true)
     lbl := name = "Wall" ? "Walls" : name
+    NightmareMenuShut()
     if !NightmareDefLeft(it[4]) {
         if !quiet
             AddLog(lbl " (" why "): none left, waiting")
         return -1
     }
-    baseRed := NightmareRedZones().Count
-    ok := 0, tried := 0, list := ""
-    for s in spots {
-        if !NightmareDefLeft(it[4]) || StageOver()
+    baseRed := NightmareRedCount()
+    ok := 0, tried := 0, list := "", from := IsObject(turn) && turn.at <= spots.Length ? turn.at : 1, stopAt := 0
+    loop spots.Length {
+        k := Mod(from + A_Index - 2, spots.Length) + 1, s := spots[k]
+        if StageOver() || !NightmareDefMore(it[4], A_Index > 1 && NightmareFast() ? 3000 : 0) {
+            stopAt := k
             break
-        Step(lbl " (" why "): your " name " spot " A_Index " at " s[1] "," s[2] (s[3] ? ", turned " s[3] "x" : ""))
-        NightmareDefPick(it, s[3])
-        Wait(250)
-        Clk(s[1], s[2])
-        Wait(350)
-        held := NightmareRedZones().Count >= baseRed + 5
-        Keys("q")
-        Wait(250)
-        Stale()
+        }
+        Step(lbl " (" why "): your " name " spot " k " at " s[1] "," s[2] (s[3] ? ", turned " s[3] "x" : ""))
+        res := NightmareDefDrop(it, s, baseRed)
+        if res = "none" {
+            stopAt := k
+            break
+        }
+        held := res = "held"
         tried++
         if !held
-            ok++, list .= (list = "" ? "" : ", ") A_Index
+            ok++, list .= (list = "" ? "" : ", ") k
         seen := false
         for q in nmDefSpots
             seen := seen || q[1] = s[1] && q[2] = s[2]
@@ -575,8 +578,23 @@ NightmareSpotsPlace(name, why, quiet := false) {
             nmDefSpots.Push([s[1], s[2]])
     }
     AddLog(lbl " (" why "): " ok "/" tried " went down on your " name " spots" (list != "" ? " (spot " list ")" : "")
-        . (NightmareDefLeft(it[4]) ? "" : ", none left now"))
+        . (NightmareDefLeft(it[4]) ? "" : ", none left now")
+        . (stopAt && IsObject(turn) ? ". Next time it goes on from spot " stopAt : ""))
+    if IsObject(turn)
+        turn.at := stopAt ? stopAt : 1
     return ok
+}
+
+NightmareDefMore(n, most) {
+    t0 := A_TickCount
+    while !NightmareDefLeft(n) {
+        if A_TickCount - t0 >= most || StageOver()
+            return false
+        Wait(150)
+        Stale()
+        NightmareMenuShut()
+    }
+    return true
 }
 
 NightmareWallsTick() {
@@ -588,7 +606,7 @@ NightmareWallsTick() {
         return
     }
     w := nightmareWalls
-    n := NightmareWallsPlace("every " w.gap " s", w.empty)
+    n := NightmareWallsPlace("every " w.gap " s", w.empty, w)
     if IsObject(nightmareWalls) {
         w.rounds += n >= 0, w.empty := n < 0
         w.next := A_TickCount + w.gap * 1000
@@ -855,15 +873,115 @@ NightmareWaitingText() {
 NIGHTMARE_DEFENSES() => [["nmWall", "Wall", "7", 1], ["nmSniper", "Sniper Tower", "", 6], ["nmDecoy", "Decoy", "8", 2],
     ["nmMine", "Landmine", "9", 3], ["nmCannon", "Cannon", "0", 4], ["nmGummy", "Gummy", "-", 5]]
 
-NightmareDefPick(it, turn := 0) {
+NightmareFast() => MultiFarming()
+
+NightmareInHand(baseRed) => NightmareRedCount() >= baseRed + 5
+
+NightmareRedCount() {
+    if !NightmareFast()
+        return NightmareRedZones().Count
+    hits := 0
+    try {
+        WinGetClientPos &ox, &oy, , , RBX
+        Stale(), Fresh()
+        scr := FindText()
+        y := oy + 65
+        while y < oy + 510 {
+            x := ox + 35
+            while x < ox + 770 {
+                c := scr.GetColor(x, y, 0)
+                hits += (c >> 16 & 0xFF) >= 180 && (c >> 8 & 0xFF) <= 30 && (c & 0xFF) <= 30
+                x += 10
+            }
+            y += 10
+        }
+    }
+    return hits
+}
+
+NightmareWaitHand(baseRed, want, most) {
+    t0 := A_TickCount
+    loop {
+        if NightmareInHand(baseRed) = want
+            return true
+        if A_TickCount - t0 >= most
+            return false
+        Wait(30)
+    }
+}
+
+NightmareDefDrop(it, s, baseRed) {
+    if !NightmareFast() {
+        NightmareDefPick(it, s[3])
+        Wait(250)
+        Clk(s[1], s[2])
+        Wait(350)
+        held := NightmareInHand(baseRed)
+        Keys("q")
+        Wait(250)
+        Stale()
+        NightmareMenuShut()
+        return held ? "held" : "down"
+    }
+    if !NightmareDefPick(it, s[3], baseRed) && !NightmareDefLeft(it[4])
+        return "none"
+    Wait(100)
+    Clk(s[1], s[2])
+    held := !NightmareWaitHand(baseRed, false, 400)
+    if held {
+        Wait(150)
+        if NightmareMenuShut()
+            return "held"
+        Clk(s[1], s[2])
+        held := !NightmareWaitHand(baseRed, false, 400)
+        if NightmareMenuShut(held ? 0 : 300)
+            return "down"
+    }
+    if held
+        Keys("q")
+    Wait(120)
+    Stale()
+    NightmareMenuShut()
+    return held ? "held" : "down"
+}
+
+NightmareMenuShut(most := 0) {
+    t0 := A_TickCount
+    while !NightmareMenuUp() {
+        if A_TickCount - t0 >= most
+            return false
+        Wait(40)
+    }
+    loop 3 {
+        CloseMenuClick()
+        t0 := A_TickCount
+        while A_TickCount - t0 < 600 {
+            Wait(60)
+            if !NightmareMenuUp()
+                return true
+        }
+    }
+    AddLog("Nightmare: a menu is open and doesn't close")
+    return true
+}
+
+NightmareMenuUp() => (Stale(), NewMenu())
+
+NightmareDefPick(it, turn := 0, baseRed := -1) {
+    NightmareMenuShut()
     if it[3] != ""
         Keys(it[3])
     else {
         NightmareDefCard(it[4], &x, &y)
         Clk(x + 19, y + 19)
     }
-    Wait(1000)
+    seen := true
+    if NightmareFast() && baseRed >= 0
+        Wait(80), seen := NightmareWaitHand(baseRed, true, 1000)
+    else
+        Wait(1000)
     NightmareTurnTo(it[2], turn)
+    return seen
 }
 
 global nmTurn := 0, nmTurnWin := 0
@@ -875,14 +993,15 @@ NightmareTurnTo(name, want) {
     try win := WinExist(RBX)
     catch
         win := 0
+    static turns := Map()
     if win != nmTurnWin
-        nmTurn := 0, nmTurnWin := win
+        turns[nmTurnWin] := nmTurn, nmTurn := turns.Get(win, 0), nmTurnWin := win
     have := nmTurn
     press := Mod(Mod(want, n) - have + n, n)
     loop press {
         Keys("r")
         nmTurn := Mod(have + A_Index, n)
-        Wait(1000)
+        Wait(NightmareFast() ? 500 : 1000)
     }
     if press
         AddLog("Nightmare: " name " turned " press "x (the defenses' turn was " have ", now " Mod(want, n) ")")
@@ -931,9 +1050,12 @@ NightmareDefenses(only := "", mark := 0) {
             allOwn := false
     }
     Step("Nightmare: finding the enemy path for the defenses")
-    spots := NightmarePathSpots(40)
+    skipPath := allOwn && NightmareFast()
+    spots := skipPath ? [] : NightmarePathSpots(40)
     red := Map()
-    if !spots.Length && allOwn
+    if skipPath
+        Step("Nightmare: every defense goes on your picked spots")
+    else if !spots.Length && allOwn
         AddLog("Nightmare: no pink path seen, every defense uses your picked spots")
     else if !spots.Length && own.Count && only = "" {
         keep := []
@@ -956,7 +1078,7 @@ NightmareDefenses(only := "", mark := 0) {
     allRandom := cfg.Get("nmDecoyAllRandom", 0)
     placed := [], refilled := 0, missed := 0
     tried := [], pathReads := 1
-    baseRed := NightmareRedZones().Count
+    baseRed := NightmareRedCount()
     wallSpots := [], wallTried := [], wallLog := "", wallHeld := false, wallReads := 0
     for it in items
         if it[2] = "Wall" && !own.Has("Wall") && NightmareDefLeft(it[4]) {
@@ -980,19 +1102,15 @@ NightmareDefenses(only := "", mark := 0) {
                 if !NightmareDefLeft(it[4])
                     break
                 Step("Nightmare: " it[2] " (" (it[3] = "" ? "card " it[4] : it[3]) ") on your spot " A_Index " at " s[1] "," s[2])
-                NightmareDefPick(it, s[3])
-                Wait(250)
-                Clk(s[1], s[2])
-                Wait(350)
-                held := NightmareRedZones().Count >= baseRed + 5
+                res := NightmareDefDrop(it, s, baseRed)
+                if res = "none"
+                    break
+                held := res = "held"
                 if held
                     missed++
                 else
                     placed.Push([s[1], s[2]]), ok++
                 AddLog("Nightmare: " it[2] " on your spot " A_Index " (" s[1] "," s[2] (s[3] ? ", turned " s[3] "x" : "") "): " (held ? "stayed in hand" : "went down"))
-                Keys("q")
-                Wait(250)
-                Stale()
                 tried.Push([s[1], s[2]]), nmDefSpots.Push([s[1], s[2]])
                 if !nightmareAsked && !manualRun && cfg.Get("nmAskStart", 0) && !Det("VoteStart") {
                     AddLog("Nightmare: the start vote is gone with defenses still to place, pressing No first")
@@ -1106,12 +1224,14 @@ NightmareDefenses(only := "", mark := 0) {
             if it[2] = "Wall" && wallHeld
                 wallHeld := false
             else if it[2] != "Decoy" {
-                NightmareDefPick(it)
-                Wait(250)
+                NightmareDefPick(it, 0, baseRed)
+                Wait(NightmareFast() ? 100 : 250)
             }
             Clk(s[1], s[2])
-            Wait(350)
-            held := NightmareRedZones().Count >= baseRed + 5
+            if NightmareFast()
+                held := !NightmareWaitHand(baseRed, false, 500)
+            else
+                Wait(350), held := NightmareInHand(baseRed)
             if held
                 missed++
             else
@@ -1124,6 +1244,7 @@ NightmareDefenses(only := "", mark := 0) {
             Keys("q")
             Wait(250)
             Stale()
+            NightmareMenuShut()
             tried.Push([s[1], s[2]]), nmDefSpots.Push([s[1], s[2]])
             if !nightmareAsked && !manualRun && cfg.Get("nmAskStart", 0) && !Det("VoteStart") {
                 AddLog("Nightmare: the start vote is gone with defenses still to place, pressing No first")
@@ -1337,9 +1458,9 @@ NmPathCutText(v) {
 NM_SPOT_ITEMS() => ["Wall", "Decoy", "Landmine", "Cannon", "Gummy", "Sniper Tower"]
 NmMySpots(name, any := false) {
     out := []
-    if !any && !cfg.Get("nmMySpots", 0)
+    if !any && !cfg.Get("nmMySpots", 0) && MultiPicked("nmSpots") = ""
         return out
-    for e in StrSplit(NmSpotsText(cfg.Get("nmSpots", "")), "|") {
+    for e in StrSplit(NmSpotsText(MultiVal("nmSpots")), "|") {
         i := InStr(e, "=")
         if !i || SubStr(e, 1, i - 1) != name
             continue

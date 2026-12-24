@@ -15,6 +15,9 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\Nightmare.ahk
 #Include %A_ScriptDir%\Lib\Order.ahk
 #Include %A_ScriptDir%\Lib\Party.ahk
+#Include %A_ScriptDir%\Lib\Singleton.ahk
+#Include %A_ScriptDir%\Lib\MultiAcc.ahk
+#Include %A_ScriptDir%\Lib\MultiFarm.ahk
 #Include %A_ScriptDir%\Lib\DebugRec.ahk
 #Include %A_ScriptDir%\Lib\AutoUpdate.ahk
 
@@ -73,7 +76,7 @@ if !A_IsCompiled && FileExist(A_ScriptDir "\Images\ui\m.ico")
 global MG := Gui("+AlwaysOnTop -Caption -DPIScale", "Fatcobo")
 MG.BackColor := SPLASH_LOOK.bg
 MG.MarginX := 0, MG.MarginY := 0
-MG.OnEvent("Close", (*) => (SaveConfig(), ExitApp()))
+MG.OnEvent("Close", (*) => (MultiLeave(), SaveConfig(), ExitApp()))
 if FileExist(SPLASH_STILL)
     try stillPic := MG.AddPicture("x0 y0 w" GUI_W " h" GUI_H, SPLASH_STILL)
 MG.Show("w" GUI_W " h" GUI_H)
@@ -115,6 +118,11 @@ UnhandledError(err, mode) {
     return mode = "Return" ? -1 : 1
 }
 OnMessage(0x0232, GuiMoved)
+OnMessage(0x0216, MultiMoved)
+OnMessage(0x0232, MultiMoved)
+MultiTick()
+SetTimer MultiTick, 500
+SetTimer MultiRam, 2000
 SetTimer CheckRoblox, 1500
 CheckRoblox()
 if WinExist(RBX)
@@ -560,6 +568,14 @@ HandleMessage(msg) {
     if !(m is Map)
         return
     mp := m.Get("map", "")
+    if multiRunning && multiAlts.Count && (m.Get("cmd", "") = "order" || m.Get("cmd", "") = "set" && m.Get("key", "") = "mode") {
+        Notify("Stop the macro first: it's farming with several accounts", "bad")
+        return
+    }
+    if multiRunning && multiAlts.Count && IndexOf(["slot", "build", "team", "teamAdd", "teamDel", "teamSet", "multiTeam"], m.Get("cmd", "")) {
+        Notify("Stop the macro first: it's farming with all accounts", "bad")
+        return
+    }
     switch m.Get("cmd", "") {
         case "ready": PageReady()
         case "splash": SplashPush()
@@ -655,6 +671,11 @@ HandleMessage(msg) {
         case "testHook": TestWebhook()
         case "testChestHook": TestChestHook()
         case "partyCheck": PartyCheckWindows()
+        case "singleton": CloseSingletonNow()
+        case "multiLeech": MultiLeechSet(m.Get("n", 0), m.Get("on", 0))
+        case "multiMain": SetTimer(MultiChoose.Bind(m.Get("id", 0)), -1)
+        case "multiOrder": SetTimer(MultiReorder.Bind(m.Get("ids", 0)), -1)
+        case "multiTeam": MultiPickSet(m.Get("n", 0), m.Get("i", 0))
         case "openFolder": Run A_ScriptDir
         case "discord": Run "https://discord.gg/rMU5AGkJhR"
         case "openLog": FileExist(logFile) ? Run(logFile) : Notify("No log yet")
@@ -667,8 +688,8 @@ HandleMessage(msg) {
         case "pasteBuild": UI("pasteBuild", A_Clipboard)
         case "pasteSpots": UI("pasteSpots", A_Clipboard)
         case "drag": DragWindow()
-        case "min": MG.Minimize()
-        case "close": SaveConfig(), ExitApp()
+        case "min": MultiMinimize()
+        case "close": MultiLeave(), SaveConfig(), ExitApp()
     }
 }
 
@@ -736,6 +757,10 @@ SetCfg(key, value) {
         value := NmPathCutText(value)
     if key = "nmSpots"
         value := NmSpotsText(value)
+    if key = "multiView"
+        value := ClampInt(value, 0, 2, 0)
+    if key = "multiAreas" || key = "multiSpots"
+        value := RegExReplace(value, "[\r\n]")
     if key = "nmSpotSaves"
         value := NmSpotSaves(value)
     if key = "camFineTol"
@@ -849,12 +874,15 @@ DragWindow() {
             MG.Move(nx, ny)
             for h in carry
                 DllCall("SetWindowPos", "Ptr", h, "Ptr", 0, "Int", nx + STRIP + CAP_X, "Int", ny + CAP_Y, "Int", 0, "Int", 0, "UInt", 0x4015)
+            MultiCarry()
             lastX := mx, lastY := my
         }
         Sleep 10
     }
-    if lastX != mx0 || lastY != my0
+    if lastX != mx0 || lastY != my0 {
         DockGui()
+        MultiReattach()
+    }
 }
 
 GuiMoved(wParam, lParam, msg, hwnd) {
@@ -907,6 +935,7 @@ WatchFiles() {
 }
 
 AddLog(msg) {
+    msg := MultiTag() msg
     t := FormatTime(, "HH:mm:ss")
     logBuf.Push([t, msg])
     if logBuf.Length > 120
@@ -920,6 +949,7 @@ AddLog(msg) {
 global stepAt := 0
 Step(text) {
     global stepNow, stepAt
+    text := MultiTag() text
     if text = stepNow
         return
     stepNow := text, stepAt := A_TickCount
@@ -1008,7 +1038,9 @@ StartMacro(*) {
         FixWindow()
     try WinActivate RBX
     Sleep 300
+    MultiFarmBegin()
     EngineRun()
+    MultiFarmEnd()
     running := false
     PartyStop()
     NightmareCharmStop("the macro stopped")
@@ -1026,6 +1058,7 @@ RestartMacro(*) {
     global running
     running := false
     try ReleaseKeys()
+    try MultiLeave()
     try SaveConfig()
     try AddLog("Restarting the macro (F5)")
     Reload
@@ -1048,6 +1081,13 @@ TogglePause(*) {
     global paused, pauseTotal, pausedAt
     if !running
         return
+    if paused && multiAlts.Count && WinGetMinMax(MG) = -1 {
+        MG.Restore()
+        Sleep 300
+        MultiTick()
+        Sleep 700
+        MultiTick()
+    }
     paused := !paused
     if paused {
         pausedAt := A_TickCount
@@ -1060,12 +1100,16 @@ TogglePause(*) {
 }
 
 FixWindowNow(*) {
+    MultiTakeMain()
     if !WinExist(RBX)
         return Notify("Open Roblox first")
+    MultiSnapAll(&good, &bad)
     FixWindow()
     try WinActivate RBX
-    if WindowOk()
-        Notify("Roblox snapped in", "good")
+    if WindowOk() && bad.Length
+        Notify("The main Roblox snapped in, but not " Join(bad, ", ") ". Is there room on the screen for its window?", "bad")
+    else if WindowOk()
+        Notify("Roblox snapped in" (good.Length ? ", and " Join(good, ", ") : ""), "good")
     else
         Notify("Roblox didn't snap in. Press F11 in Roblox to leave fullscreen, then F1", "bad")
 }
@@ -1180,6 +1224,7 @@ DelTeam(i) {
     if cfg["team"] = i
         UseTeam(i - 1, true)
     SyncTeam()
+    MultiPicksGone(i)
     cfg["teams"].RemoveAt(i)
     for k, t in cfg["teams"]
         if RegExMatch(t.name, "^Team \d+$")
@@ -1829,7 +1874,7 @@ DefaultConfig() {
         "pattern", "Spiral", "useSpots", 1, "saveForTop", 0, "autoAbility", 1,
         "zoom", 1, "camFine", 0, "camFineTol", 5, "camQuick", 0, "dgNoStraight", 0, "camClickX", 300, "camClickY", 300, "camDragY", 400, "moreRoom", 1, "fastPlace", 1, "placeBox", "", "placeCut", "", "farmSpot", "", "farmBox", "", "placeBoxSaves", "", "nmPathBox", "", "nmPathCut", "", "nmMySpots", 0, "nmSpots", "", "nmSpotSaves", "", "tpSpawn", 1, "saveChests", 1, "buyShop", 1,
         "denyAllShrines", 0, "denyUnknownShrine", 1, "stopAfterDefeat", 0, "stopDefeats", 1,
-        "placeSpeed", 1, "placeTurbo", 0, "webhook", "", "webhookMore", "", "chestHook", "", "hookRuns", 1, "psLink", "", "partyOn", 0, "partyRole", "Member", "partyName", "", "partyDir", "", "fixOnStart", 1, "tolerance", 2, "retries", 3, "useBuild", 0,
+        "placeSpeed", 1, "placeTurbo", 0, "webhook", "", "webhookMore", "", "chestHook", "", "hookRuns", 1, "psLink", "", "partyOn", 0, "partyRole", "Member", "partyName", "", "partyDir", "", "multiFrames", 1, "multiApart", 1, "multiTeams", "", "multiOrder", "", "multiLabels", "", "multiFarm", 0, "multiLeech", "", "multiView", 0, "multiAreas", "", "multiSpots", "", "fixOnStart", 1, "tolerance", 2, "retries", 3, "useBuild", 0,
         "accent", "Petal", "lookTheme", "Paper", "lookPaper", "#efe3c8", "lookAcc", "#ff8a3d", "lookCorner", 0, "lookLine", 1, "lookFont", 0, "lookDots", 0, "lookStrip", 0,
         "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "infMap", "Planet Greenie", "infStopWave", 0, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
         "route", ["Rare_Chest", "Chest", "Shop", "Hoard", "Shrine", "Boss"],
@@ -1903,7 +1948,7 @@ ReadBuild(sec, most) {
     }
     return list
 }
-HordesStepOf(count) => {kind: "hordes", slot: 1, count: Integer(count) = 3 ? 3 : 2, up: 0, units: 0, hill: 0, farm: 0}
+HordesStepOf(count) => {kind: "hordes", slot: 1, count: Integer(count) = 3 ? 3 : 1, up: 0, units: 0, hill: 0, farm: 0}
 CharmStepOf(slot, secs, rep) {
     return {kind: "charm", slot: ClampInt(slot, 1, 3, 1), count: ClampInt(secs, 1, 3600, 30), up: 0, units: 0, rep: rep ? 1 : 0, hill: 0, farm: 0}
 }
@@ -2011,7 +2056,7 @@ class IniDoc {
 }
 
 ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
-    "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
+    "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "multiFrames", "multiApart", "multiTeams", "multiOrder", "multiLabels", "multiFarm", "multiLeech", "multiView", "multiAreas", "multiSpots", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
     "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
     "dmgType", "shopMinCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot", "discordHide"]
 

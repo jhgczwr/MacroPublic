@@ -1,5 +1,13 @@
 window.CHANGELOG = [
   {
+    v: "1.0.9",
+    date: "2026-12-25",
+    items: [
+      "Nightmare, Survival Mode: waits until the Host Lobby button stops moving before it clicks, and tries up to 3 times",
+      "Bird panel: six new pictures for Nightmare, one for each defense it places",
+    ],
+  },
+  {
     v: "1.0.8",
     date: "2026-12-25",
     items: [

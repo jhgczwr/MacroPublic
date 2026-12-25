@@ -1135,6 +1135,49 @@ html.strip #koma { display: block; position: fixed; left: 0; top: 31px; width: 2
 #koma .a-grun { animation: kGrun .36s ease-in-out infinite !important; }
 #koma .a-gleg1 { animation: kGleg .36s ease-in-out infinite alternate !important; }
 #koma .a-gleg2 { animation: kGleg .36s ease-in-out -.36s infinite alternate !important; }
+#koma .d-r0 { animation: kdDR0 4s infinite !important; }
+#koma .d-r1 { animation: kdDR1 4s infinite !important; }
+#koma .d-r2 { animation: kdDR2 4s infinite !important; }
+#koma .d-r3 { animation: kdDR3 4s infinite !important; }
+#koma .d-key { animation: kdDK 4s infinite !important; }
+#koma .d-imp { animation: kdDI 4s infinite !important; }
+#koma .d-look { animation: kdDL 4s infinite !important; }
+#koma .d-pop { animation: kWob .7s steps(1) infinite !important; }
+#koma .c-gun { animation: kdCG 2s infinite !important; }
+#koma .c-ball { animation: kdCB 2s infinite !important; }
+#koma .c-flash { animation: kdCF 2s infinite !important; }
+#koma .c-duck { animation: kdCD 2s infinite !important; }
+#koma .c-smoke { animation: kdCS 2s infinite !important; }
+#koma .d-popc { animation: kdCP 2s infinite !important; }
+#koma .k-coil { animation: kdKkC 4s infinite !important; }
+#koma .k-orb { animation: kdKkO 4s infinite !important; }
+#koma .k-foe { animation: kdKkF 4s infinite !important; }
+#koma .k-las { animation: kdKkL 4s steps(1) infinite !important; }
+#koma .k-ret { animation: kdKkR 4s infinite !important; }
+#koma .k-zap { animation: kdKkZ 4s steps(1) infinite !important; }
+#koma .k-chg { animation: kdKkG 4s steps(1) infinite !important; }
+#koma .k-poof { animation: kdKkP 4s infinite !important; }
+#koma .k-bird { animation: kdKkB 4s infinite !important; }
+#koma .k-hit { animation: kdKkH .16s steps(1) infinite !important; }
+#koma .k-b1 { animation: kdKkA .16s steps(1) infinite !important; }
+#koma .k-b2 { animation: kdKkA .16s steps(1) -.08s infinite !important; }
+#koma .g-go { animation: kdGGo 2s linear infinite var(--d,0s) !important; }
+#koma .g-sh { animation: kdGGo 2s linear infinite !important; }
+#koma .g-sq { animation: kdGSq 2s infinite !important; }
+#koma .g-bird { animation: kdGB 1s infinite !important; }
+#koma .g-hl { animation: kdGH 2s infinite !important; }
+#koma .g-hr { animation: kdGH 2s -1s infinite !important; }
+#koma .g-pop { animation: kdGP 1s infinite !important; }
+#koma .l-m1, #koma .l-m2, #koma .l-m3 { animation: kdLM1 3.6s infinite !important; }
+#koma .l-m2 { animation-name: kdLM2 !important; }
+#koma .l-m3 { animation-name: kdLM3 !important; }
+#koma .l-on { animation: kdLO .6s steps(1) infinite !important; }
+#koma .l-bird { animation: kdLB 3.6s infinite !important; }
+#koma .l-shd { animation: kdLS 3.6s infinite !important; }
+#koma .e-dec { animation: kdED 3.2s infinite !important; }
+#koma .e-real { animation: kdER 3.2s infinite !important; }
+#koma .e-ring { animation: kdEI 3.2s infinite !important; }
+#koma .e-eye { animation: kdEE 3.2s infinite var(--d,0s) !important; }
 #koma .ki { animation-delay: var(--d, 0s) !important; }
 @keyframes kCring { 0%, 45%, 66%, 100% { transform: scale(1); } 50% { transform: scale(1.1, .92); } 57% { transform: scale(.97, 1.03); } }
 @keyframes kCimp { 0%, 45% { transform: scale(.6); opacity: 0; } 48% { transform: scale(.95); opacity: 1; } 58% { transform: scale(1.15); opacity: 1; } 70%, 100% { transform: scale(1.2); opacity: 0; } }
@@ -1152,6 +1195,45 @@ html.strip #koma { display: block; position: fixed; left: 0; top: 31px; width: 2
 @keyframes kGspin { to { transform: translateX(-300px); } }
 @keyframes kGrun { 0%, 100% { transform: scale(1.03, .97); } 50% { transform: translateY(-10px); } }
 @keyframes kGleg { from { transform: rotate(-34deg); } to { transform: rotate(34deg); } }
+@keyframes kdDR0 { 0%,3% { transform: translateY(-640px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 10% { transform: scale(1.03,.86); } 13%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdDR1 { 0%,11% { transform: translateY(-640px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 18% { transform: scale(1.03,.86); } 21%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdDR2 { 0%,19% { transform: translateY(-640px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 26% { transform: scale(1.03,.86); } 29%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdDR3 { 0%,27% { transform: translateY(-640px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 34% { transform: scale(1.03,.86); } 37%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdDK { 0%,38% { transform: translateY(-520px) rotate(-14deg); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 47% { transform: scale(1.1,.8); } 51%,94% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+@keyframes kdDI { 0%,46% { opacity: 0; transform: scale(.7); } 48% { opacity: 1; transform: scale(1); } 60%,100% { opacity: 0; transform: scale(1.25); } }
+@keyframes kdDL { 0%,100% { transform: translateY(118px); opacity: 1; } 8% { transform: translateY(122px) scale(1.03,.97); } 14% { transform: translateY(82px); } 17% { transform: translateY(90px); } 22% { transform: translateY(44px); } 25% { transform: translateY(52px); } 30% { transform: translateY(8px); } 33% { transform: translateY(16px); } 38% { transform: translateY(-10px); } 42%,50% { transform: none; } 94% { transform: none; opacity: 1; } 97% { transform: none; opacity: 0; } 98% { transform: translateY(118px); opacity: 0; } 58% { transform: translateY(-22px); } 66% { transform: translateY(0) scale(1.05,.95); } 74% { transform: translateY(-16px); } 82% { transform: none; } }
+@keyframes kdCG { 0%,24% { transform: none; } 38% { transform: scale(1.05,.93); } 42% { transform: translate(-16px,6px) rotate(-6deg); } 60% { transform: translate(3px,0) rotate(1deg); } 68%,100% { transform: none; } }
+@keyframes kdCB { 0%,38% { transform: none; opacity: 0; } 40% { opacity: 1; animation-timing-function: linear; } 58%,100% { transform: translate(170px,-160px); opacity: 1; } }
+@keyframes kdCF { 0%,39% { opacity: 0; transform: scale(.2); } 42% { opacity: 1; transform: scale(1.15); } 54% { opacity: 1; transform: scale(1) rotate(8deg); } 62%,100% { opacity: 0; transform: scale(1.3) rotate(12deg); } }
+@keyframes kdCD { 0%,100% { transform: none; } 30% { transform: scale(1.04,.94); } 42% { transform: translateY(-26px) rotate(-7deg); } 58% { transform: scale(1.05,.94); } 66% { transform: none; } }
+@keyframes kdCS { 0%,42% { opacity: 0; transform: translate(20px,20px) scale(.3); } 52% { opacity: 1; } 90%,100% { opacity: 0; transform: translate(-10px,-40px) scale(1.4); } }
+@keyframes kdCP { 0%,38% { transform: scale(.94); } 42% { transform: scale(1.16) rotate(-3deg); } 48% { transform: scale(1.08) rotate(2deg); } 60%,100% { transform: none; } }
+@keyframes kdKkC { 0% { transform: translateY(270px); animation-timing-function: cubic-bezier(.2,.8,.3,1); } 14% { transform: translateY(-10px) scale(.97,1.03); } 18% { transform: scale(1.03,.97); } 22%,94% { transform: none; animation-timing-function: ease-in; } 100% { transform: translateY(270px); } }
+@keyframes kdKkO { 0%,24%,68%,100% { transform: none; } 32%,40%,47% { transform: scale(1.18); } 36%,44% { transform: scale(1.02); } 52%,62% { transform: scale(1.28); } }
+@keyframes kdKkF { 0% { transform: translate(110px,-10px); } 16% { transform: translate(8px,4px); } 22% { transform: translate(-6px,-6px); } 28% { transform: translate(5px,3px); } 34%,48% { transform: none; opacity: 1; } 49%,99% { transform: none; opacity: 0; } 100% { transform: translate(110px,-10px); opacity: 0; } }
+@keyframes kdKkL { 0% { opacity: 0; } 30% { opacity: 1; } 38% { opacity: .25; } 40% { opacity: 1; } 42% { opacity: .25; } 44% { opacity: 1; } 48%,100% { opacity: 0; } }
+@keyframes kdKkR { 0%,28% { opacity: 0; transform: scale(2.2) rotate(-90deg); } 30% { opacity: 1; } 38% { opacity: 1; transform: scale(.92); } 41%,66% { opacity: 1; transform: none; } 67%,100% { opacity: 0; transform: none; } }
+@keyframes kdKkZ { 0% { opacity: 0; } 48% { opacity: 1; } 67%,100% { opacity: 0; } }
+@keyframes kdKkG { 0% { opacity: 0; } 32% { opacity: 1; } 35% { opacity: 0; } 38% { opacity: 1; } 41% { opacity: 0; } 44% { opacity: 1; } 67%,100% { opacity: 0; } }
+@keyframes kdKkP { 0%,66% { opacity: 0; transform: scale(.5); } 68% { opacity: 1; transform: scale(.9); } 84%,100% { opacity: 0; transform: translateY(-14px) scale(1.3); } }
+@keyframes kdKkB { 0%,48%,68%,100% { transform: none; } 10% { transform: translateY(-12px); } 18% { transform: scale(1.05,.95); } 52%,60% { transform: scale(1.05,.94); } 56%,64% { transform: translateY(-4px); } 74%,86% { transform: translateY(-26px); } 80%,92% { transform: scale(1.05,.95); } }
+@keyframes kdKkH { 0% { transform: translate(-3px,2px); } 50% { transform: translate(3px,-2px) rotate(5deg); } }
+@keyframes kdKkA { 0% { opacity: 1; } 50%,100% { opacity: 0; } }
+@keyframes kdGGo { 0% { transform: translateX(-90px); } 4% { transform: translateX(-90px); } 46%,54% { transform: translateX(90px); } 96%,100% { transform: translateX(-90px); } }
+@keyframes kdGSq { 0%,100% { transform: translateX(-10px) scale(.72,1.18); } 7%,43% { transform: scale(1.12,.92); } 14%,36% { transform: scale(1.04,.97); } 50% { transform: translateX(10px) scale(.72,1.18); } 57%,93% { transform: scale(1.12,.92); } 64%,86% { transform: scale(1.04,.97); } }
+@keyframes kdGB { 0%,100% { transform: none; } 8% { transform: scale(1.1,.86); animation-timing-function: cubic-bezier(.2,.7,.4,1); } 48% { transform: translateY(-142px) scale(.98,1.03); animation-timing-function: cubic-bezier(.6,0,.8,.4); } 88% { transform: none; } 94% { transform: scale(1.1,.88); } }
+@keyframes kdGH { 0% { opacity: 1; transform: none; } 14% { opacity: 0; transform: scale(1.2); } 96% { opacity: 0; transform: scale(.7); } 100% { opacity: 1; } }
+@keyframes kdGP { 0%,100% { transform: scale(1.04) rotate(-2deg); } 22%,80% { transform: none; } }
+@keyframes kdLO { 0% { opacity: 0; } 50%,100% { opacity: 1; } }
+@keyframes kdLM1 { 0%,4% { transform: translateY(-560px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 13% { transform: translateY(5px); } 16% { transform: translateY(-14px); } 20%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdLM2 { 0%,17% { transform: translateY(-560px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 26% { transform: translateY(5px); } 29% { transform: translateY(-14px); } 33%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdLM3 { 0%,30% { transform: translateY(-560px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 39% { transform: translateY(5px); } 42% { transform: translateY(-14px); } 46%,94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes kdLB { 0%,11%,25%,38%,48%,100% { transform: none; } 13%,26%,39% { transform: scale(1.07,.9); } 18%,31% { transform: translateY(-24px); } 45% { transform: translateY(-46px); } 54%,62%,70%,78%,86% { transform: rotate(-3deg); } 58%,66%,74%,82%,90% { transform: rotate(3deg); } }
+@keyframes kdLS { 0%,12%,25%,38%,50%,100% { opacity: 1; } 18%,31%,45% { opacity: .35; } }
+@keyframes kdED { 0%,8% { transform: translateY(300px); } 20% { transform: scale(.93,1.1); } 27% { transform: scale(1.05,.94); } 33% { transform: none; } 48%,72% { transform: rotate(-4deg); } 60%,84% { transform: rotate(3deg); } 92% { transform: none; } 100% { transform: translateY(300px); } }
+@keyframes kdER { 0% { transform: none; } 8% { transform: scale(1.06,.9); } 18% { transform: translateY(-20px); } 28% { transform: scale(1.04,.95); } 34%,100% { transform: none; } }
+@keyframes kdEI { 0%,17% { opacity: 0; transform: scale(.8); } 21% { opacity: 1; transform: none; } 36%,100% { opacity: 0; transform: scale(1.15); } }
+@keyframes kdEE { 0%,44%,52%,100% { transform: none; } 48% { transform: scaleY(.1); } 70% { transform: translate(6px,5px); } }
 @keyframes kBig { from { transform: translateY(8px); } to { transform: translateY(-10px); } }
 @keyframes kRise { 0% { transform: translateY(46px); opacity: 0; } 25%, 65% { opacity: 1; } 100% { transform: translateY(-60px); opacity: 0; } }
 @keyframes kHop { 0%, 100% { transform: scale(1.05, .95); } 45% { transform: translateY(-20px) scale(.98, 1.03); } }
@@ -1193,7 +1275,8 @@ html.strip #koma { display: block; position: fixed; left: 0; top: 31px; width: 2
 @keyframes kSlam { 0%, 100% { transform: scale(1); } 6% { transform: scale(1.14) rotate(-2deg); } 12% { transform: scale(.98) rotate(1deg); } 18% { transform: scale(1); } }
 .kp { display: none; }
 body:not([data-koma]) .kp5, body[data-koma="0"] .kp0, body[data-koma="1"] .kp1, body[data-koma="2"] .kp2, body[data-koma="3"] .kp3,
-body[data-koma="4"] .kp4, body[data-koma="5"] .kp5, body[data-koma="6"] .kp6, body[data-koma="7"] .kp7, body[data-koma="8"] .kp8, body[data-koma="9"] .kp9 { display: block; }
+body[data-koma="4"] .kp4, body[data-koma="5"] .kp5, body[data-koma="6"] .kp6, body[data-koma="7"] .kp7, body[data-koma="8"] .kp8, body[data-koma="9"] .kp9,
+body[data-koma="10"] .kp10, body[data-koma="11"] .kp11, body[data-koma="12"] .kp12, body[data-koma="13"] .kp13, body[data-koma="14"] .kp14, body[data-koma="15"] .kp15 { display: block; }
 #unitsTabs { flex: none; margin-right: 110px; }
 body.build-full #unitsTabs { display: none; }
 #p-build.area > :not(.units-head, #unitsTabs, #areaPane), #p-build.area #teamEdit, #p-build:not(.area) > #areaPane { display: none !important; }

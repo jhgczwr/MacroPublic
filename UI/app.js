@@ -1648,27 +1648,41 @@ function setRun(state) {
   $(".controls [data-cmd=pause]").lastChild.textContent = state === "paused" ? "Resume" : "Pause";
 }
 
-let komaNow = 6, komaEnd = 3, komaUntil = 0, komaT = 0;
+const KOMA_DEF = ["wall", "decoy", "sniper", "gummy", "cannon", "landmine"];
+let komaNow = 6, komaEnd = 3, komaUntil = 0, komaT = 0, komaDef = 0, komaQ = [];
 function komaAt(text) {
   const t = String(text || "").toLowerCase();
-  const i = /opening chest/.test(t) ? 8 : /loading the map|loading screen|reading the map name|to load$/.test(t) ? 9 : /abilit/.test(t) ? 7 : /^upgrading|upgraded/.test(t) ? 1 : /wait|countdown/.test(t) ? 6
+  const def = /^nightmare: (wall|decoy|sniper|gummy|cannon|landmine)\b|: your (wall|decoy|sniper|gummy|cannon|landmine)\b/.exec(t);
+  const i = def ? 10 + KOMA_DEF.indexOf(def[1] || def[2]) : /opening chest/.test(t) ? 8 : /loading the map|loading screen|reading the map name|to load$/.test(t) ? 9 : /abilit/.test(t) ? 7 : /^upgrading|upgraded/.test(t) ? 1 : /wait|countdown/.test(t) ? 6
     : /placing slot/.test(t) ? 0 : /done, watching the stage/.test(t) ? 2 : -1;
   if (i >= 0) komaNow = i;
   else if (komaNow > 7) komaNow = 6;
   if (i === 8) komaUntil = 0;
+  if (i === 8 || i === 9) komaQ = [];
+  if (i > 9 && i !== (komaQ.length ? komaQ[komaQ.length - 1] : komaDef)) komaQ = [...komaQ, i].slice(-2);
   komaDraw();
 }
 function komaResult(r) {
   if (r !== "win" && r !== "loss") return;
+  komaQ = [];
   komaNow = komaEnd = r === "win" ? 3 : 4;
   komaUntil = Date.now() + 6000;
   komaDraw();
 }
 function komaDraw() {
+  const on = run === "running" || run === "stopping";
+  if (!on) komaQ = [];
+  if (Date.now() >= komaUntil || (!on && komaEnd > 9)) {
+    komaUntil = 0;
+    if (komaQ.length) {
+      komaDef = komaEnd = komaQ.shift();
+      komaUntil = Date.now() + 2500;
+    } else if (komaNow < 10) komaDef = 0;
+  }
   const left = komaUntil - Date.now();
   clearTimeout(komaT);
   if (left > 0) komaT = setTimeout(komaDraw, left + 20);
-  document.body.dataset.koma = left > 0 ? komaEnd : run === "running" || run === "stopping" ? komaNow : 5;
+  document.body.dataset.koma = left > 0 ? komaEnd : on ? komaNow : 5;
 }
 
 function logLine(time, msg) {

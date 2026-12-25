@@ -147,17 +147,43 @@ NightmareSurvUp(&hx := 0, &hy := 0) {
     return false
 }
 
+NightmareHostReady(&hx, &hy) {
+    t0 := A_TickCount, same := 0, px := -99, py := -99
+    loop {
+        Stale()
+        if NightmareSurvUp(&x, &y) {
+            hx := x, hy := y
+            if ColorShare(x - 44, y - 9, x + 44, y + 9, (r, g, b) => g >= 170 && r <= 150 && b <= 120) >= 0.3 {
+                same := Abs(x - px) <= 4 && Abs(y - py) <= 4 ? same + 1 : 0
+                px := x, py := y
+                if same >= 2
+                    return true
+            } else
+                same := 0, px := -99
+        } else
+            same := 0, px := -99
+        if A_TickCount - t0 >= 5000
+            return false
+        Wait(250)
+    }
+}
+
 NightmareHostLobby(hx, hy) {
     global nightmareFloor
     nightmareFloor := ""
-    loop 2 {
+    loop 3 {
         Step("Nightmare: Host Lobby" (A_Index > 1 ? " (again)" : ""))
+        if !NightmareHostReady(&hx, &hy) {
+            if NightmareStartUp()
+                return NightmareGo()
+            AddLog("Survival Mode: Host Lobby didn't settle within 5 s, clicking it anyway")
+        }
         AddLog("Survival Mode: clicking Host Lobby at " hx "," hy)
         Clk(hx, hy)
         if WaitFor(() => (Stale(), NightmareStartUp() || FoolJoinUp() || OpenPortalRow()), 6000, 250)
             return NightmareGo()
         Stale()
-        if !NightmareSurvUp(&hx, &hy)
+        if !NightmareSurvUp()
             break
     }
     return NightmareFail("host", "'Game will begin soon...' (Start) didn't show after Host Lobby (out of Host Keys?)")

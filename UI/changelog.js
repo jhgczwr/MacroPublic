@@ -1,5 +1,19 @@
 window.CHANGELOG = [
   {
+    v: "1.0.8",
+    date: "2026-12-25",
+    items: [
+      "Chest rewards are counted much more accurately, and Secret units are recognized more reliably",
+      "If one chest reward can't be read, the rest of that chest is still counted",
+      "Dungeon, Look one room ahead: when two rooms are worth the same, it picks the one that leads to more rooms. Small chests are no longer read as shops",
+      "Summer Hunt: new Skip straighten camera switch on the Dashboard. It keeps the camera the way you spawn, so rounds start sooner",
+      "Build order: cleaner page with icons, labels, a Duplicate button and Undo. Prio is now called Target",
+      "Several accounts: Dungeon no longer gets stuck on an account whose build order is done",
+      "Several accounts: Wait steps in a build order keep their time",
+      "Several accounts: Chrollo's ability can be used on a unit another of your accounts placed. Needs Farm with all accounts on",
+    ],
+  },
+  {
     v: "1.0.7",
     date: "2026-12-23",
     items: [

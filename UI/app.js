@@ -308,15 +308,10 @@ function renderTeams() {
   });
 }
 
-const EVERY = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, -1];
-const everyName = (n) => n < 0 ? "turn on Auto" : n ? "again every " + n + (n == 1 ? " wave" : " waves") : "once";
-const BUFF_OPTS = [[20, 0], [25, 0], [30, 0], [35, 0], [40, 0], [45, 0], [60, 0]];
-const buffName = (o) => o[1] ? `Erwin method: 4 copies in pairs, 4 s apart (buff ${o[0]} s)` : `one copy every ${o[0]} s, in turn`;
 const isMoveStep = (st) => st.kind !== "ability" && st.kind !== "buff";
 const isPair = (st) => st.kind === "erwin" || st.kind === "wenda";
 const pairGap = (st) => +st.gap || 4, pairSecs = (st) => +st.secs || 30;
 const pairTimes = (st) => pairGap(st) === 4 && pairSecs(st) === 30 ? "" : `, 2nd after ${pairGap(st)} s, 3rd after ${pairSecs(st)} s`;
-const sideIcon = (st) => icon(st.kind === "buff" ? "sparkles" : "zap");
 
 const slotOf = (slot) => S && S.cfg.slots && S.cfg.slots[(+slot || 0) - 1];
 const isHill = (slot) => { const s = slotOf(slot); return !!(s && +s.hill); };
@@ -327,7 +322,8 @@ function builderSlots() {
   const sel = $("#bSlot");
   if (!sel || !S || !S.cfg.slots) return;
   const cur = sel.value ? +sel.value : 0;
-  sel.innerHTML = options([1, 2, 3, 4, 5, 6].map((n) => "Slot " + n + (isHill(n) ? " · Hill" : "") + (isFarm(n) ? " · Farm" : "")), cur);
+  sel.innerHTML = options([1, 2, 3, 4, 5, 6].map((n) => "Slot " + n), cur);
+  slotSeg();
 }
 
 const PRIOS = ["First", "Last", "Strongest", "Weakest", "Closest", "Farthest", "Flying", "Wall Breakers", "Bombers", "Spitters", "Shields"];
@@ -335,6 +331,7 @@ const prioChoices = () => isNightmare() ? [1, 3, 4, 5, 8, 9, 10, 11, 2, 6, 7] : 
 const prioName = (n) => PRIOS[(+n || 1) - 1] || "First";
 function stepText(st) {
   if (st.kind === "prio") return `Set slot ${st.slot}'s targeting to ${prioName(st.prio)}, ` + (+st.units ? `unit ${st.units} only` : "all units");
+  if (st.kind === "auto" && +st.onSlot && +st.onAcc) return `Chrollo ability: slot ${st.slot} (${+st.units ? `unit ${st.units} only` : "all units"}), then click Account ${st.onAcc}'s slot ${st.onSlot} unit ${+st.onUnit || 1} (it stays on the map)` + (+st.rep ? `, again every ${+st.repSecs || 30} s until the round ends` : "");
   if (st.kind === "auto" && +st.onSlot) return `Chrollo ability: slot ${st.slot} (${+st.units ? `unit ${st.units} only` : "all units"}), then click slot ${st.onSlot}'s unit ${+st.onUnit || 1} (the game removes it)` + (+st.rep ? `, tries again every ${+st.repSecs || 30} s until it works` : "");
   if (st.kind === "auto" && +st.manual) return `Press E for slot ${st.slot}'s ability ${+st.count || 1} time${+st.count == 1 ? "" : "s"} (Manual), ` + (+st.units ? `unit ${st.units} only` : "all units") + (+st.rep ? `, again every ${+st.repSecs || 30} s until the round ends` : "");
   if (st.kind === "auto") return `Turn on slot ${st.slot}'s ability (Auto), ` + (+st.units ? `unit ${st.units} only` : "all units");
@@ -355,20 +352,66 @@ function stepText(st) {
   return n ? `Upgrade ${n} unit${n == 1 ? "" : "s"} of slot ${st.slot} ${up}` : `Upgrade slot ${st.slot} ${up}`;
 }
 
+const STEP_ICONS = { place: "map-pin", upgrade: "chevron-up", auto: "zap", ability: "zap", wait: "clock", yen: "hourglass", prio: "target", hordes: "swords", charm: "gem", walls: "shield" };
+const stepIcon = (st) => STEP_ICONS[st.kind] || "sparkles";
+function stepParts(st) {
+  const who = +st.units ? `unit ${st.units}` : "all units", times = (n) => n + (n == 1 ? " time" : " times");
+  const up = st.up == -2 ? "the game's auto upgrade" : st.up < 0 ? "to max" : times(st.up);
+  if (st.kind === "place") return [`Place slot ${st.slot} ×${st.count}`, [
+    st.up == 0 ? "" : st.up == -2 ? up : "upgrade each " + up,
+    stepHill(st) ? "hill" : "", stepFarm(st) ? "farm spots" : "",
+    +st.near ? `near slot ${st.near}'s unit ${+st.nearUnit || 1}` : ""]];
+  if (st.kind === "upgrade") return [`Upgrade slot ${st.slot}`, [up, +st.units ? st.units + (+st.units === 1 ? " unit" : " units") : "all units"]];
+  if (st.kind === "prio") return [`Target slot ${st.slot}`, [prioName(st.prio), who]];
+  if (st.kind === "auto") {
+    const secs = +st.repSecs || 30;
+    if (+st.onSlot) return [`Chrollo slot ${st.slot}`, [+st.onAcc ? `on Account ${st.onAcc}'s slot ${st.onSlot} unit ${+st.onUnit || 1}` : `on slot ${st.onSlot}'s unit ${+st.onUnit || 1}`, who, +st.rep ? `${+st.onAcc ? "" : "retry "}every ${secs} s` : ""]];
+    if (+st.manual) return [`Ability slot ${st.slot}`, ["press E " + times(+st.count || 1), who, +st.rep ? `every ${secs} s` : ""]];
+    return [`Ability slot ${st.slot}`, ["Auto on", who]];
+  }
+  if (st.kind === "wait") return [stepText(st), []];
+  if (st.kind === "hordes") return ["Auto Hordes", ["press " + (+st.count === 3 ? "Yes" : "No")]];
+  if (st.kind === "charm") return [`Charm ${st.slot}`, [+st.rep ? `every ${st.count} s` : "once"]];
+  if (st.kind === "walls") return ["Walls", ["on your Wall spots", +st.rep ? `every ${st.count} s` : "once"]];
+  return [stepText(st), []];
+}
+const saveBuild = () => { send("build", { steps: S.cfg.build }); renderBuild(); };
+function removeStep(i) {
+  const list = S.cfg.build, st = list[i];
+  list.splice(i, 1);
+  if (i === bEdit) endEdit(false); else if (i < bEdit) bEdit--, editorHead();
+  saveBuild();
+  toast(`Step ${i + 1} removed`, "", "Undo", () => {
+    if (S.cfg.build !== list) return toast("That build order isn't open anymore", "bad");
+    const at = Math.min(i, list.length);
+    list.splice(at, 0, st);
+    if (bEdit >= at) bEdit++, editorHead();
+    saveBuild();
+  });
+}
+function copyStep(i) {
+  S.cfg.build.splice(i + 1, 0, { ...S.cfg.build[i] });
+  if (bEdit > i) bEdit++, editorHead();
+  saveBuild();
+}
+
 function renderBuild() {
   const list = S.cfg.build;
   $("#stepTitle").textContent = "Build order";
+  $("#stepCount").textContent = list.length ? list.length + (list.length === 1 ? " step" : " steps") : "";
   unitsLockState();
   const el = $("#steps");
   const tip = (st) => st.kind === "ability" ? "Fires at its wave, doesn't wait for the steps above"
     : st.kind === "buff" ? "From the slot's first copy down, doesn't wait for the steps above"
     : isPair(st) ? `Places the 4 ${st.kind === "wenda" ? "Wendas" : "Erwins"} in its turn, then keeps the 100% buff going all round` : "";
   if (bEdit >= list.length) endEdit(false);
-  el.innerHTML = list.length ? list.map((st, i) => `
-    <div class="item drag ${isMoveStep(st) && !isPair(st) ? "" : "abil"}${i === bEdit ? " editing" : ""}" data-i="${i}" title="${esc(stepText(st) + (tip(st) ? ". " + tip(st) : "") + (canEdit(st) ? ". Click to edit" : ""))}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${isPair(st) ? icon("sparkles") : isMoveStep(st) ? i + 1 : sideIcon(st)}</span><span class="txt">${esc(stepText(st))}</span>
-      <span class="acts"><button class="del" data-a="del" aria-label="Remove">${icon("x")}</button></span>
-    </div>`).join("")
-    : '<div class="empty">No steps yet. Add the first one below, like "Place slot 1 ×2, upgrade each 2 times".</div>';
+  el.innerHTML = list.length ? list.map((st, i) => {
+    const [name, more] = stepParts(st), info = more.filter(Boolean).join(" · ");
+    return `
+    <div class="item drag${i === bEdit ? " editing" : ""}" data-i="${i}" tabindex="0" title="${esc(stepText(st) + (tip(st) ? ". " + tip(st) : "") + (canEdit(st) ? ". Click to edit, drag to move" : ""))}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span><span class="kind">${icon(stepIcon(st))}</span><span class="txt">${esc(name)}${info ? `<small>${esc(info.charAt(0).toUpperCase() + info.slice(1))}</small>` : ""}</span>
+      <span class="acts"><button data-a="copy" aria-label="Duplicate step ${i + 1}" title="Duplicate">${icon("copy")}</button><button class="del" data-a="del" aria-label="Remove step ${i + 1}" title="Remove">${icon("x")}</button></span>
+    </div>`; }).join("")
+    : '<div class="empty"><b>No steps yet</b>The macro plays your steps from top to bottom. Start with <b>Place</b> below.</div>';
   if (list.some(isMoveStep) && !list.some((st) => isMoveStep(st) && st.up)) el.innerHTML += '<div class="empty warn">Nothing gets upgraded with these steps. To upgrade units you already placed, add an <b>Upgrade</b> step.</div>';
   el.onclick = (e) => {
     const b = e.target.closest("button[data-a]");
@@ -380,66 +423,91 @@ function renderBuild() {
       return editStep(i);
     }
     const d = +b.closest(".item").dataset.i;
-    list.splice(d, 1);
-    if (d === bEdit) endEdit(false); else if (d < bEdit) bEdit--;
-    send("build", { steps: list }); renderBuild();
+    if (b.dataset.a === "copy") copyStep(d); else removeStep(d);
+  };
+  el.onkeydown = (e) => {
+    if (e.key === "Enter" && e.target.matches(".item.drag")) { e.preventDefault(); editStep(+e.target.dataset.i); }
   };
   sortable(el, (from, to) => {
     list.splice(to, 0, list.splice(from, 1)[0]);
     if (bEdit === from) bEdit = to; else if (from < bEdit && to >= bEdit) bEdit--; else if (from > bEdit && to <= bEdit && bEdit >= 0) bEdit++;
-    send("build", { steps: list }); renderBuild();
+    editorHead(); saveBuild();
   });
 }
 
-let bEdit = -1;
+let bEdit = -1, bOpen = false, bHow = 0, bRep = 0;
 const KIND_IDS = { place: 0, upgrade: 1, auto: 2, wait: 6, prio: 7, hordes: 8, charm: 9, walls: 10 };
 const canEdit = (st) => st.kind in KIND_IDS && (KIND_IDS[st.kind] < 8 || isNightmare());
+function editorHead() {
+  const edit = bEdit >= 0;
+  $("#bEd").classList.toggle("open", bOpen);
+  $("#bHead").textContent = edit ? "Edit step " + (bEdit + 1) : bOpen ? "New step" : "Add a step";
+  $("#bCancel span").textContent = edit ? "Cancel" : "Close";
+  $("#bAdd").innerHTML = edit ? icon("check") + "Save step" : icon("plus") + "Add step";
+}
 function endEdit(redraw = true) {
-  bEdit = -1;
-  $("#bAdd").innerHTML = icon("plus") + "Add step";
-  $("#bCancel").style.display = "none";
+  bEdit = -1; bOpen = false;
+  builderKinds();
   if (redraw) renderBuild();
 }
+const chipOn = (id, v) => { $(id).classList.toggle("on", !!v); $(id).setAttribute("aria-pressed", !!v); };
 function editStep(i) {
   const st = S.cfg.build[i];
   if (!st) return;
   if (!canEdit(st)) return toast("This step can't be edited here. Remove it and add a new one", "bad");
-  const on = (id, v) => $(id).classList.toggle("on", !!+v);
-  on("#bHill", 0); on("#bFarm", 0); on("#bManual", 0); on("#bChrollo", 0); on("#bRepeat", 0);
+  chipOn("#bHill", 0); chipOn("#bFarm", 0); bHow = 0; bRep = 0;
   const k = KIND_IDS[st.kind];
   if (k === 0) {
-    on("#bHill", st.hill); on("#bFarm", st.farm);
+    chipOn("#bHill", +st.hill); chipOn("#bFarm", +st.farm);
     $("#bNear").value = +st.near || 0; $("#bNearUnit").value = (+st.nearUnit || 1) - 1;
   } else if (k === 2) {
-    on("#bManual", +st.manual && !+st.onSlot); on("#bChrollo", st.onSlot); on("#bRepeat", st.rep);
+    bHow = +st.onSlot ? 2 : +st.manual ? 1 : 0; bRep = +st.rep ? 1 : 0;
+    accOptions(+st.onAcc || 0);
     if (+st.onSlot) { $("#bOnSlot").value = +st.onSlot; $("#bOnUnit").value = +st.onUnit || 1; }
     $("#bClicks").value = +st.count || 1; $("#bCharmSecs").value = +st.repSecs || 30;
   } else if (k === 6) $("#bWait").value = +st.count || 10;
   else if (k === 8) $("#bHordes").value = +st.count === 3 ? "3" : "1";
   else if (k === 9 || k === 10) {
     if (k === 9) $("#bCharm").value = +st.slot || 1;
-    on("#bRepeat", st.rep); $("#bCharmSecs").value = +st.rep ? +st.count || 30 : 30;
+    bRep = +st.rep ? 1 : 0; $("#bCharmSecs").value = +st.rep ? +st.count || 30 : 30;
   }
-  bKind = k;
+  bKind = k; bEdit = i; bOpen = true;
   builderKinds();
   $("#bSlot").value = Math.max(0, (+st.slot || 1) - 1);
   if (k === 0) { $("#bCount").value = Math.max(0, (+st.count || 1) - 1); $("#bUp").value = Math.max(0, S.upValues.indexOf(st.up)); }
   else if (k === 1) { $("#bCount").value = +st.units || 0; $("#bUp").value = Math.max(0, S.upValues.indexOf(st.up)); }
   else if (k === 2) $("#bCount").value = +st.units || 0;
   else if (k === 7) { $("#bCount").value = +st.units || 0; $("#bUp").value = +st.prio || 1; }
-  bEdit = i;
-  $("#bAdd").innerHTML = icon("check") + "Save step " + (i + 1);
-  $("#bCancel").style.display = "";
+  slotSeg();
   renderBuild();
+  $(`#steps .item[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 let bKind = 0;
 function builderKinds() {
-  const ids = [0, 1, 2, 6, 7], names = ["Place", "Upgrade", "Ability", "Wait", "Prio"];
+  const ids = [0, 1, 2, 6, 7], names = ["Place", "Upgrade", "Ability", "Wait", "Target"];
   if (isNightmare()) { ids.push(8, 9, 10); names.push("Hordes", "Charm", "Walls"); }
   if (!ids.includes(bKind)) bKind = 0;
-  seg($("#bKind"), names, Math.max(0, ids.indexOf(bKind)), (i) => { bKind = ids[i]; builderState(); });
+  const kinds = Object.keys(KIND_IDS);
+  seg($("#bKind"), names, bOpen ? Math.max(0, ids.indexOf(bKind)) : -1, (i) => {
+    if (!bOpen) { chipOn("#bHill", 0); chipOn("#bFarm", 0); bHow = 0; bRep = 0; $("#bNear").value = 0; }
+    bKind = ids[i]; bOpen = true; builderState();
+    const el = $("#steps");
+    if (bEdit < 0) el.scrollTop = el.scrollHeight;
+  });
+  $$("#bKind button").forEach((b, i) => b.insertAdjacentHTML("afterbegin", icon(STEP_ICONS[kinds.find((k) => KIND_IDS[k] === ids[i])])));
+  $("#bKind").classList.toggle("many", ids.length > 5);
   builderState();
+}
+function accOptions(cur = +$("#bOnAcc").value || 0) {
+  const open = ((ramLast && ramLast.rows) || []).map((r) => +(/^Account (\d+)$/.exec(r.name) || [])[1] || 0);
+  const most = Math.max(4, cur, ...open);
+  $("#bOnAcc").innerHTML = '<option value="0">My unit</option>' + Array.from({ length: most }, (_, i) => `<option value="${i + 1}">Account ${i + 1}</option>`).join("");
+  $("#bOnAcc").value = cur;
+}
+function slotSeg() {
+  seg($("#bSlotSeg"), ["1", "2", "3", "4", "5", "6"], +$("#bSlot").value || 0, (i) => { $("#bSlot").value = i; });
+  $$("#bSlotSeg button").forEach((b, i) => { b.title = "Slot " + (i + 1) + (isHill(i + 1) ? ", Hill" : "") + (isFarm(i + 1) ? ", Farm" : ""); });
 }
 function initBuilder() {
   builderKinds();
@@ -447,17 +515,15 @@ function initBuilder() {
   builderSlots();
   $("#bCount").innerHTML = options(Array.from({ length: S.maxCount || 6 }, (_, i) => String(i + 1)), 0);
   builderState();
-  $("#bNear").innerHTML = options(["Not near", ...[1, 2, 3, 4, 5, 6].map((n) => "Near slot " + n)], 0);
-  $("#bNearUnit").innerHTML = options(Array.from({ length: 6 }, (_, i) => "unit " + (i + 1)), 0);
-  $("#bNear").onchange = () => builderState();
-  $("#bHill").onclick = () => $("#bHill").classList.toggle("on");
-  $("#bFarm").onclick = () => $("#bFarm").classList.toggle("on");
-  $("#bOnSlot").innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">Click slot ${n}</option>`).join("");
-  $("#bOnUnit").innerHTML = Array.from({ length: S.maxCount || 6 }, (_, i) => `<option value="${i + 1}">unit ${i + 1}${i ? "" : " (first placed)"}</option>`).join("");
-  const keepUnit = () => { const v = $("#bCount").value; builderState(); $("#bCount").value = v; };
-  $("#bManual").onclick = () => { $("#bManual").classList.toggle("on"); $("#bChrollo").classList.remove("on"); keepUnit(); };
-  $("#bChrollo").onclick = () => { $("#bChrollo").classList.toggle("on"); $("#bManual").classList.remove("on"); keepUnit(); };
-  $("#bRepeat").onclick = () => { $("#bRepeat").classList.toggle("on"); keepUnit(); };
+  $("#bNear").innerHTML = options(["Anywhere", ...[1, 2, 3, 4, 5, 6].map((n) => "Near slot " + n)], 0);
+  $("#bNearUnit").innerHTML = options(Array.from({ length: 6 }, (_, i) => "Unit " + (i + 1)), 0);
+  $("#bNear").onchange = () => builderState(true);
+  $$("#bHill, #bFarm").forEach((b) => b.onclick = () => chipOn("#" + b.id, !b.classList.contains("on")));
+  accOptions(0);
+  $("#bOnAcc").onfocus = () => accOptions();
+  $("#bOnAcc").onchange = () => builderState(true);
+  $("#bOnSlot").innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">Slot ${n}</option>`).join("");
+  $("#bOnUnit").innerHTML = Array.from({ length: S.maxCount || 6 }, (_, i) => `<option value="${i + 1}">Unit ${i + 1}</option>`).join("");
   $("#bCancel").onclick = () => endEdit();
   const add = (st) => {
     if (bEdit >= 0 && bEdit < S.cfg.build.length) {
@@ -484,14 +550,14 @@ function initBuilder() {
       return;
     }
     if (bKind === 9) {
-      const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+      const rep = bRep, secs = Math.round(+$("#bCharmSecs").value || 0);
       if (rep && secs < 1) return toast("Type how many seconds between clicks", "bad");
       add({ kind: "charm", slot: +$("#bCharm").value || 1, count: rep ? Math.min(3600, secs) : 30, up: 0, units: 0, rep });
       return;
     }
     if (bKind === 10) {
       if (!nmSpotsGet().Wall.length) return toast("Pick some Wall spots first: ModeConfig > Nightmare > My defense spots", "bad");
-      const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+      const rep = bRep, secs = Math.round(+$("#bCharmSecs").value || 0);
       if (rep && secs < 1) return toast("Type how many seconds between tries", "bad");
       add({ kind: "walls", slot: 1, count: rep ? Math.min(3600, secs) : 30, up: 0, units: 0, rep });
       return;
@@ -503,40 +569,24 @@ function initBuilder() {
       return;
     }
     if (bKind === 2) {
-      if ($("#bChrollo").classList.contains("on")) {
-        const slot = +$("#bSlot").value + 1, units = +$("#bCount").value, onSlot = +$("#bOnSlot").value || 1, onUnit = +$("#bOnUnit").value || 1;
-        if (slot === onSlot && units === onUnit) return toast("Chrollo can't be used on himself. Pick another unit to click", "bad");
-        const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+      if (bHow === 2) {
+        const slot = +$("#bSlot").value + 1, units = +$("#bCount").value, onSlot = +$("#bOnSlot").value || 1, onUnit = +$("#bOnUnit").value || 1, onAcc = +$("#bOnAcc").value || 0;
+        if (!onAcc && slot === onSlot && units === onUnit) return toast("Chrollo can't be used on himself. Pick another unit to click", "bad");
+        const rep = bRep, secs = Math.round(+$("#bCharmSecs").value || 0);
         if (rep && secs < 1) return toast("Type how many seconds between repeats", "bad");
-        add({ kind: "auto", slot, count: 1, up: 0, units, manual: 1, rep, repSecs: rep ? Math.min(3600, secs) : 30, onSlot, onUnit });
+        add({ kind: "auto", slot, count: 1, up: 0, units, manual: 1, rep, repSecs: rep ? Math.min(3600, secs) : 30, onSlot, onUnit, onAcc });
+        if (onAcc && !+S.cfg.multiFarm) toast("Turn on Farm with all accounts (Custom > MultiAcc) for this step to work", "bad");
         return;
       }
-      if ($("#bManual").classList.contains("on")) {
+      if (bHow === 1) {
         const n = Math.round(+$("#bClicks").value || 0);
         if (n < 1) return toast("Type how many times to click", "bad");
-        const rep = $("#bRepeat").classList.contains("on") ? 1 : 0, secs = Math.round(+$("#bCharmSecs").value || 0);
+        const rep = bRep, secs = Math.round(+$("#bCharmSecs").value || 0);
         if (rep && secs < 1) return toast("Type how many seconds between repeats", "bad");
         add({ kind: "auto", slot: +$("#bSlot").value + 1, count: Math.min(999, n), up: 0, units: +$("#bCount").value, manual: 1, rep, repSecs: rep ? Math.min(3600, secs) : 30 });
         return;
       }
       add({ kind: "auto", slot: +$("#bSlot").value + 1, count: 1, up: 0, units: +$("#bCount").value });
-      return;
-    }
-    if (bKind === 5) {
-      const y = Math.round(+$("#bYen").value || 0);
-      if (y < 1) return toast("Type how much yen to wait for", "bad");
-      add({ kind: "yen", slot: 1, count: 1, up: 0, amount: Math.min(999999, y) });
-      return;
-    }
-    if (bKind >= 3) {
-      const gap = Math.max(1, Math.min(30, Math.round(+$("#bGap").value || 4))), secs = Math.max(10, Math.min(120, Math.round(+$("#bSecs").value || 30)));
-      add({ kind: bKind === 4 ? "wenda" : "erwin", slot: +$("#bSlot").value + 1, count: 4, up: S.upValues[+$("#bUp").value] || 0, secs, gap });
-      return;
-    }
-    if (bKind === 2) {
-      const w = Math.max(1, Math.min(999, Math.round(+$("#bWave").value || 0)));
-      if (!$("#bWave").value) return toast("Pick the wave", "bad");
-      add({ kind: "ability", slot: +$("#bSlot").value + 1, count: 1, up: 0, units: +$("#bCount").value, wave: w, every: EVERY[+$("#bUp").value] });
       return;
     }
     const up = S.upValues[+$("#bUp").value];
@@ -555,43 +605,46 @@ function initBuilder() {
     add(st);
   };
 }
-function builderState() {
-  $("#bX").style.display = bKind ? "none" : "";
-  $$(".place-only").forEach((e) => e.style.display = bKind === 0 ? "" : "none");
-  $$(".auto-only").forEach((e) => e.style.display = bKind === 2 ? "" : "none");
-  $$(".near-only").forEach((e) => e.style.display = bKind === 0 && +$("#bNear").value ? "" : "none");
-  $$(".manual-only").forEach((e) => e.style.display = bKind === 2 && $("#bManual").classList.contains("on") ? "" : "none");
-  const chrollo = bKind === 2 && $("#bChrollo").classList.contains("on");
-  $$(".chrollo-only").forEach((e) => e.style.display = chrollo ? "" : "none");
-  $$(".abil-only").forEach((e) => e.style.display = "none");
-  $$(".wait-only").forEach((e) => e.style.display = bKind === 6 ? "" : "none");
-  $$(".hordes-only").forEach((e) => e.style.display = bKind === 8 ? "" : "none");
-  $$(".charm-only").forEach((e) => e.style.display = bKind === 9 ? "" : "none");
-  $$(".walls-only").forEach((e) => e.style.display = bKind === 10 ? "" : "none");
-  const rpt = bKind === 9 || bKind === 10 || chrollo || bKind === 2 && $("#bManual").classList.contains("on");
-  $("#bRepeat").style.display = rpt ? "" : "none";
-  $$(".charm-rep").forEach((e) => e.style.display = rpt && $("#bRepeat").classList.contains("on") ? "" : "none");
-  $("#bRepeat").title = chrollo ? "Repeat: if the ability doesn't work (on cooldown), tries again every N seconds until it does, then stops, because the game removes the unit it's used on. The build order goes on with the next steps meanwhile. Off: once, in its turn" : bKind === 2 ? "Repeat: presses E now and again every N seconds until the round ends (VICTORY / DEFEAT). The build order doesn't wait here: it goes on with the next steps while the ability keeps being pressed. Off: once, in its turn"
-    : bKind === 10 ? "Repeat: the Walls go on your Wall spots now and again every N seconds until VICTORY or DEFEAT is detected (broken ones get a new Wall; a spot with a Wall still on it is skipped). The build order doesn't wait here. Off: once, in its turn"
-    : "Repeat: the charm is clicked now and again every N seconds until VICTORY or DEFEAT is detected. The build order doesn't wait here: it goes on with the next steps while the charm keeps being clicked. Off: clicked once, in its turn";
-  if (bKind === 10) { const n = nmSpotsGet().Wall.length; $("#bWallsInfo").textContent = n ? `on your ${n} Wall spot${n === 1 ? "" : "s"}` : "no Wall spots yet (ModeConfig > Nightmare > My defense spots)"; }
-  $$(".yen-only").forEach((e) => e.style.display = bKind === 5 ? "" : "none");
-  $$(".pair-only").forEach((e) => e.style.display = bKind === 3 || bKind === 4 ? "" : "none");
-  const prio = bKind === 7;
-  $("#bCount").style.display = bKind >= 3 && !prio ? "none" : "";
-  $("#bSlot").style.display = bKind >= 5 && !prio ? "none" : "";
-  $("#bUp").style.display = (bKind >= 5 || bKind === 2) && !prio ? "none" : "";
-  const max = S.maxCount || 6;
-  $("#bUp").innerHTML = prio ? prioChoices().map((n, i) => `<option value="${n}" ${i ? "" : "selected"}>Target: ${esc(PRIOS[n - 1])}</option>`).join("") : bKind >= 3 ? options(S.upNames, Math.max(0, S.upValues.indexOf(-1)))
-    : bKind === 2 ? options(EVERY.map(everyName), 0) : options(S.upNames, 0);
-  $("#bUp").title = prio ? "What the unit attacks first: the light blue button in its menu (First, Last, Strongest, Weakest, Closest, Farthest, Flying" + (isNightmare() ? "; in Nightmare also Wall Breakers, Bombers, Spitters, Shields)" : ")") : bKind === 4 ? "Wenda buff: the same as Erwin's (players' guides): places 2, switches the 1st one's Auto on, places the 3rd, the 2nd's Auto 4 s after the 1st, places the 4th; then the 3rd's Auto when the 1st buff runs out (30 s), the 4th's 4 s later. From then the game's Auto keeps the 100% buff going. Put all 4 in each other's range (Spots). Each one gets upgraded like this: if the buff drops off after a while, its SPA is off: pick the upgrades that put it where it holds (Fatcobo tested Erwin at 16.1, Wenda at 15 to 15.5; watch the SPA in its menu)"
-    : bKind === 3 ? "Erwin buff (Commander), as in the video: places 2, switches the 1st one's Auto on, places the 3rd, the 2nd's Auto 4 s after the 1st, places the 4th; then the 3rd's Auto when the 1st buff runs out (30 s), the 4th's 4 s later. From then the game's Auto keeps the 100% buff going. Put all 4 in each other's range (Spots). Each one gets upgraded like this: if the buff drops off after a while, its SPA is off: pick the upgrades that put it where it holds (Fatcobo tested Erwin at 16.1, Wenda at 15 to 15.5; watch the SPA in its menu)" : "";
-  $("#bCount").innerHTML = bKind === 2 || prio
-    ? options(["all units", ...Array.from({ length: max }, (_, i) => "unit " + (i + 1) + (i ? "" : " (first placed)"))], 0)
-    : bKind
-    ? options(["all units", ...Array.from({ length: max }, (_, i) => (i + 1) + (i ? " units" : " unit"))], 0)
-    : options(Array.from({ length: max }, (_, i) => String(i + 1)), 0);
-  $("#bCount").title = prio ? "Which of that slot's units gets this targeting: all of them, or only that one (counted in the order they were placed)" : chrollo ? "Which of Chrollo's units uses the ability: that one, or all units = the first one it works for (counted in the order they were placed)" : bKind === 2 ? "Which of that slot's units gets its ability switched to Auto: all of them, or only that one (counted in the order they were placed)" : bKind ? "How many of that slot's units: all, or only the first ones placed" : "How many to place";
+function builderState(keep = false) {
+  const old = [$("#bCount").value, $("#bUp").value];
+  const show = (sel, on) => $$(sel).forEach((e) => e.style.display = on ? "" : "none");
+  const place = bKind === 0, abil = bKind === 2, prio = bKind === 7, unit = place || bKind === 1 || abil || prio;
+  const mate = abil && bHow === 2 && +$("#bOnAcc").value > 0;
+  const rpt = bKind === 9 || bKind === 10 || abil && bHow > 0, max = S.maxCount || 6;
+  editorHead();
+  show("#bSlotBox, #bCountBox", unit);
+  show("#bUpBox", place || bKind === 1 || prio);
+  show(".place-only", place);
+  show(".near-only", place && +$("#bNear").value);
+  show(".auto-only", abil);
+  show(".manual-only", abil && bHow === 1);
+  show(".chrollo-only", abil && bHow === 2);
+  show(".wait-only", bKind === 6);
+  show(".hordes-only", bKind === 8);
+  show(".charm-only", bKind === 9);
+  show(".walls-only", bKind === 10);
+  show(".rep-only", rpt);
+  show(".charm-rep", rpt && bRep);
+  seg($("#bHow"), ["Auto", "Press E", "Chrollo"], bHow, (i) => { bHow = i; builderState(true); });
+  const HOW_TIPS = ["Switches the ability to Auto in the unit's menu", "Opens the unit's menu and presses E (the ability) the number of times you set",
+    "Opens Chrollo's menu, presses E, then clicks the placed unit you pick. The game removes your own unit when the ability is used on it, a teammate's stays. Choose Chrollo's slot above"];
+  $$("#bHow button").forEach((b, i) => { b.title = HOW_TIPS[i]; });
+  seg($("#bRepeat"), ["Once", "Every"], bRep, (i) => { bRep = i; builderState(true); });
+  $("#bRepeat").title = mate ? "Every: uses it on that unit again every N seconds until the round ends. The build order goes on meanwhile"
+    : abil && bHow === 2 ? "Every: if the ability doesn't work (on cooldown), tries again every N seconds until it does. The build order goes on meanwhile"
+    : (bKind === 10 ? "Every: broken Walls get a new one every N seconds" : abil ? "Every: presses E again every N seconds" : "Every: clicks the charm again every N seconds") + " until the round ends. The build order goes on meanwhile";
+  if (bKind === 10) { const n = nmSpotsGet().Wall.length; $("#bWallsInfo").textContent = n ? `On your ${n} Wall spot${n === 1 ? "" : "s"}` : "No Wall spots yet (ModeConfig > Nightmare > My defense spots)"; }
+  $("#bCountCap").textContent = place ? "How many" : "Which units";
+  $("#bUpCap").textContent = place ? "Upgrade each" : prio ? "Attack first" : "Upgrade";
+  $("#bUp").innerHTML = prio ? prioChoices().map((n, i) => `<option value="${n}" ${i ? "" : "selected"}>${esc(PRIOS[n - 1])}</option>`).join("") : options(S.upNames, 0);
+  $("#bUp").title = prio ? "What the unit attacks first: the light blue button in its menu" : "";
+  $("#bCount").innerHTML = place ? options(Array.from({ length: max }, (_, i) => String(i + 1)), 0)
+    : abil || prio ? options(["All units", ...Array.from({ length: max }, (_, i) => "Unit " + (i + 1) + (i ? "" : " (first placed)"))], 0)
+    : options(["All units", ...Array.from({ length: max }, (_, i) => (i + 1) + (i ? " units" : " unit"))], 0);
+  $("#bCount").title = place ? "How many to place" : prio ? "Which of that slot's units gets this targeting (counted in the order they were placed)"
+    : abil && bHow === 2 ? "Which of Chrollo's units uses the ability. All units = the first one it works for" : abil ? "Which of that slot's units uses its ability (counted in the order they were placed)"
+    : "How many of that slot's units: all, or only the first ones placed";
+  if (keep) { $("#bCount").value = old[0]; $("#bUp").value = old[1]; }
 }
 function bigEditor(on) {
   document.body.classList.toggle("build-full", on);
@@ -1631,14 +1684,21 @@ function logLine(time, msg) {
   if (atEnd) el.scrollTop = el.scrollHeight;
 }
 
-function toast(msg, kind = "") {
+function toast(msg, kind = "", action = "", onAction = null) {
   const t = document.createElement("div");
   t.className = "toast " + kind; t.textContent = msg;
+  const out = () => { t.classList.add("out"); setTimeout(() => t.remove(), 350); };
+  if (action) {
+    const b = document.createElement("button");
+    b.textContent = action; b.onclick = () => { b.disabled = true; out(); onAction(); };
+    t.appendChild(b);
+  }
   $("#toasts").appendChild(t);
-  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 350); }, 2600);
+  setTimeout(out, action ? 6000 : 2600);
 }
 
 function renderAll() {
+  bEdit = -1; bOpen = false;
   spotMap = S.maps.includes(S.cfg.lastSpotMap) ? S.cfg.lastSpotMap : S.maps[0];
   for (const f of [bindToggles, renderOrder, renderTeams, renderUnits, renderBuild, initBuilder, renderSpotsPage, renderDungeon, renderSettings, renderLook, applyLook]) {
     try { f(); } catch (e) { console.error(e); send("jsError", { msg: (f.name || "?") + ": " + (e && e.message || e) }); }
@@ -1647,7 +1707,7 @@ function renderAll() {
 
 function buildCode(list) {
   const up = (n) => (n == -2 ? "auto" : n < 0 ? "max" : n);
-  return "AA build: " + list.map((st) => st.kind === "prio" ? `T${st.slot}p${+st.prio || 1}` + (+st.units ? "n" + st.units : "") : st.kind === "auto" ? `Z${st.slot}` + (+st.units ? "n" + st.units : "") + (+st.manual ? "m" + (+st.count || 1) + (+st.rep ? "e" + (+st.repSecs || 30) : "") + (+st.onSlot ? "t" + st.onSlot + (+st.onUnit > 1 ? "o" + st.onUnit : "") : "") : "") : st.kind === "wait" ? `S${st.count}` : st.kind === "hordes" ? `H${+st.count === 3 ? "y" : "n"}` : st.kind === "charm" ? `C${st.slot}` + (+st.rep ? "e" + st.count : "") : st.kind === "walls" ? "L" + (+st.rep ? "e" + st.count : "") : st.kind === "yen" ? `Y${st.amount}` : st.kind === "buff" ? `B${st.slot}s${st.secs}` + (+st.pairs ? "p" : "") : isPair(st) ? `${st.kind === "wenda" ? "W" : "E"}${st.slot}` + (st.up ? "u" + up(st.up) : "") + (pairSecs(st) !== 30 ? "s" + pairSecs(st) : "") + (pairGap(st) !== 4 ? "g" + pairGap(st) : "") : st.kind === "ability"
+  return "AA build: " + list.map((st) => st.kind === "prio" ? `T${st.slot}p${+st.prio || 1}` + (+st.units ? "n" + st.units : "") : st.kind === "auto" ? `Z${st.slot}` + (+st.units ? "n" + st.units : "") + (+st.manual ? "m" + (+st.count || 1) + (+st.rep ? "e" + (+st.repSecs || 30) : "") + (+st.onSlot ? "t" + st.onSlot + (+st.onUnit > 1 ? "o" + st.onUnit : "") + (+st.onAcc ? "a" + st.onAcc : "") : "") : "") : st.kind === "wait" ? `S${st.count}` : st.kind === "hordes" ? `H${+st.count === 3 ? "y" : "n"}` : st.kind === "charm" ? `C${st.slot}` + (+st.rep ? "e" + st.count : "") : st.kind === "walls" ? "L" + (+st.rep ? "e" + st.count : "") : st.kind === "yen" ? `Y${st.amount}` : st.kind === "buff" ? `B${st.slot}s${st.secs}` + (+st.pairs ? "p" : "") : isPair(st) ? `${st.kind === "wenda" ? "W" : "E"}${st.slot}` + (st.up ? "u" + up(st.up) : "") + (pairSecs(st) !== 30 ? "s" + pairSecs(st) : "") + (pairGap(st) !== 4 ? "g" + pairGap(st) : "") : st.kind === "ability"
     ? `A${st.slot}w${st.wave}` + (+st.units ? "n" + st.units : "") + (+st.every < 0 ? "a" : +st.every ? "e" + st.every : "")
     : st.kind === "place"
     ? `P${st.slot}x${st.count}` + (st.up ? "u" + up(st.up) : "") + (+st.hill ? "h" : "") + (+st.farm ? "f" : "") + (+st.near ? "r" + st.near + (+st.nearUnit > 1 ? "o" + st.nearUnit : "") : "")
@@ -1660,7 +1720,7 @@ function parseBuildCode(text) {
     let m;
     if ((m = /^([EW])([1-6])(?:u(max|auto|\d{1,2}))?(?:s(\d{2,3}))?(?:g(\d{1,2}))?$/i.exec(tok))) { out.push({ kind: m[1].toUpperCase() === "W" ? "wenda" : "erwin", slot: +m[2], count: 4, up: m[3] ? (m[3].toLowerCase() === "max" ? -1 : m[3].toLowerCase() === "auto" ? -2 : Math.min(10, +m[3])) : 0, secs: m[4] ? Math.max(10, Math.min(120, +m[4])) : 30, gap: m[5] ? Math.max(1, Math.min(30, +m[5])) : 4 }); continue; }
     if ((m = /^T([1-6])p([1-9]|1[01])(?:n(\d{1,2}))?$/i.exec(tok))) { out.push({ kind: "prio", slot: +m[1], count: +m[2], prio: +m[2], up: 0, units: Math.min(20, +m[3] || 0) }); continue; }
-    if ((m = /^Z([1-6])(?:n(\d{1,2}))?(?:m(\d{1,3})(?:e(\d{1,4}))?(?:t([1-6])(?:o(\d{1,2}))?)?)?$/i.exec(tok))) { out.push(m[3] ? { kind: "auto", slot: +m[1], count: Math.max(1, Math.min(999, +m[3])), up: 0, units: Math.min(20, +m[2] || 0), manual: 1, rep: m[4] ? 1 : 0, repSecs: m[4] ? Math.max(1, Math.min(3600, +m[4])) : 30, onSlot: +m[5] || 0, onUnit: Math.max(1, Math.min(20, +m[6] || 1)) } : { kind: "auto", slot: +m[1], count: 1, up: 0, units: Math.min(20, +m[2] || 0) }); continue; }
+    if ((m = /^Z([1-6])(?:n(\d{1,2}))?(?:m(\d{1,3})(?:e(\d{1,4}))?(?:t([1-6])(?:o(\d{1,2}))?(?:a(\d{1,2}))?)?)?$/i.exec(tok))) { out.push(m[3] ? { kind: "auto", slot: +m[1], count: Math.max(1, Math.min(999, +m[3])), up: 0, units: Math.min(20, +m[2] || 0), manual: 1, rep: m[4] ? 1 : 0, repSecs: m[4] ? Math.max(1, Math.min(3600, +m[4])) : 30, onSlot: +m[5] || 0, onUnit: Math.max(1, Math.min(20, +m[6] || 1)), onAcc: +m[7] || 0 } : { kind: "auto", slot: +m[1], count: 1, up: 0, units: Math.min(20, +m[2] || 0) }); continue; }
     if ((m = /^H([any])$/i.exec(tok))) { out.push({ kind: "hordes", slot: 1, count: m[1].toLowerCase() === "y" ? 3 : 1, up: 0, units: 0 }); continue; }
     if ((m = /^L(?:e(\d{1,4}))?$/i.exec(tok))) { out.push({ kind: "walls", slot: 1, count: m[1] ? Math.max(1, Math.min(3600, +m[1])) : 30, up: 0, units: 0, rep: m[1] ? 1 : 0 }); continue; }
     if ((m = /^C([1-3])(?:e(\d{1,4}))?$/i.exec(tok))) { out.push({ kind: "charm", slot: +m[1], count: m[2] ? Math.max(1, Math.min(3600, +m[2])) : 30, up: 0, units: 0, rep: m[2] ? 1 : 0 }); continue; }

@@ -119,6 +119,7 @@
           <ol class="mode-steps" id="nightmareSteps" data-tip="What Nightmare mode does, in order"></ol>
         </div></div>
         <label class="toggle" data-key="dgNoStraight" data-tip="Only matters with Straighten the camera exactly on (Custom > Camera). The camera still turns to face the right way, it just skips the small extra taps. Starts sooner, but the camera can be a few degrees off"><span>Skip straighten camera</span><i class="switch"></i></label>
+        <label class="toggle" data-key="foolNoStraight" data-tip="Summer Hunt spawns you facing the right way, so the macro never turns or straightens the camera. It still zooms out and looks down, because your spots need that view"><span>Skip straighten camera</span><i class="switch"></i></label>
         <label class="toggle" data-key="autoChallenge" id="autoChallenge" data-tip="A new Challenge comes up every half hour (:00 and :30). The macro plays each one once with your units, then goes back to farming: a dungeon is finished first, Legend / Infinite / Infinity Castle leave after the round. Not in Summer Hunt"><span>Auto challenge <small>Plays each half-hour Challenge once, then back to farming</small></span><i class="switch"></i></label>
         <label class="toggle" data-key="orderOn" data-tip="A list of modes, each for its time: 2 h Dungeon, then 2 h Summer Hunt, then... It starts from the top when you press Start. A mode's time ends at a safe moment: a round or dungeon is finished first. With Repeat on it starts over at the end, without it the macro stops"><span>Order list <small>Modes one after another, each for its own time</small></span><i class="switch"></i></label>
         <div class="mode-sub" id="orderSub"><div class="mode-sub-in order-in">
@@ -229,42 +230,40 @@
       <div class="pane" id="stepPane" style="flex:1;min-height:0;display:flex;flex-direction:column">
         <div class="step-head">
           <label class="toggle" data-key="useBuild" data-tip="On: places and upgrades your units with the steps below"><b id="stepTitle">Build order</b><i class="switch"></i></label>
+          <span class="step-n" id="stepCount"></span>
           <span class="spacer"></span>
-          <button class="btn sm quiet" id="bCopy" data-tip="Copies your steps as a short code, for example for Discord"><svg class="i" data-icon="copy"></svg>Copy</button>
-          <button class="btn sm quiet" id="bPaste" data-tip="Uses a build code someone shared with you"><svg class="i" data-icon="clipboard-paste"></svg>Paste</button>
+          <button class="btn sm quiet" id="bCopy" data-tip="Copies your steps as a short code, for example for Discord"><svg class="i" data-icon="copy"></svg>Copy code</button>
+          <button class="btn sm quiet" id="bPaste" data-tip="Uses a build code someone shared with you"><svg class="i" data-icon="clipboard-paste"></svg>Paste code</button>
           <button class="btn sm quiet" id="bBig" data-tip="Shows only the steps, with more room"><svg class="i" data-icon="maximize"></svg>Bigger</button>
         </div>
         <div class="build-note empty-note"><span id="oldSlotsText"></span><button class="btn sm" id="slotSteps">Turn them into steps</button></div>
         <div class="build-note flag-note" id="slotFlags"><span></span><button class="btn sm">Turn off</button></div>
         <div class="list scroll" id="steps" style="flex:1;min-height:0"></div>
-        <div class="builder bo-ed">
-          <div class="seg wide" id="bKind"></div>
+        <div class="builder bo-ed" id="bEd">
+          <div class="bo-top"><b id="bHead">Add a step</b><button class="btn sm quiet" id="bCancel"><svg class="i" data-icon="x"></svg><span>Close</span></button></div>
+          <div class="seg wide" id="bKind" role="group" aria-label="Kind of step"></div>
           <div class="bo-fields">
-            <label class="fld abil-only">Wave<input type="number" id="bWave" min="1" max="999" value="10" style="width:64px" title="The wave its ability is used at"></label>
-            <label class="fld pair-only" style="display:none" data-tip="When the 2nd copy's Auto goes on after the 1st's (the video: 4 s)">2nd after<input type="number" id="bGap" min="1" max="30" value="4" style="width:52px" title="Seconds between the 1st and 2nd copy's Auto (the video: 4). Curses can change how long the buff lasts: set it to what works for you">s</label>
-            <label class="fld pair-only" style="display:none">3rd after<input type="number" id="bSecs" min="10" max="120" value="30" style="width:56px" title="Seconds until the 3rd copy's Auto: when the 1st buff runs out (the video: 30). The 4th follows by the same gap as the 2nd">s</label>
-            <label class="fld yen-only" style="display:none"><input type="number" id="bYen" min="1" max="999999" step="100" value="2000" style="width:96px" title="The build order waits here until you have this much yen, then goes on with the next step (abilities and buffs keep going meanwhile)">yen</label>
-            <label class="fld wait-only" style="display:none">Wait<input type="number" id="bWait" min="1" max="3600" value="10" style="width:72px" title="The build order holds here this many seconds, then goes on with the next step">seconds</label>
-            <select class="hordes-only" id="bHordes" style="display:none" title="Nightmare only: presses this button next to Auto Hordes at the top of Heaven's Stadium, in its turn (the one that's on turns red)"><option value="1">Press No</option><option value="3">Press Yes</option></select>
-            <select class="charm-only" id="bCharm" style="display:none" title="Nightmare only: which square of the Charms panel (bottom left, under Defenses) is clicked, counted from the left. One click uses the charm"><option value="1">Charm 1</option><option value="2">Charm 2</option><option value="3">Charm 3</option></select>
-            <span class="muted walls-only" id="bWallsInfo" style="display:none" title="Nightmare only: a Wall goes on each Wall spot you picked in ModeConfig > Nightmare > My defense spots, in their order and turned like you set them there (Use my spots doesn't need to be on)"></span>
-            <select id="bSlot"></select>
-            <span class="muted" id="bX">×</span>
-            <select id="bCount"></select>
-            <select id="bUp"></select>
-            <button class="chip place-only" id="bHill" title="Hill: this step's units go on the green hills the game shows while one is held (none seen: the step is skipped).">Hill</button>
-            <button class="chip place-only" id="bFarm" title="Farm: this step's units are placed from the outside of the map inward (edges and corners first), the opposite of the Grid pattern. With Hill too: the hill spots, from the outside in.">Farm</button>
-            <select class="place-only" id="bNear" title="Near: this step's units go as close as they fit to a unit already placed (e.g. slot 3 next to the first slot 3). Not placed yet when the step comes: they're placed as usual"></select>
-            <select class="near-only" id="bNearUnit" style="display:none" title="Which of that slot's units (1 = the first one placed)"></select>
-            <button class="chip auto-only" id="bManual" style="display:none" title="Manual: instead of switching the ability to Auto, the macro opens the unit's menu and presses E (the ability) the number of times you set. Off: the step switches Auto on, as before">Manual</button>
-            <button class="chip auto-only" id="bChrollo" style="display:none" title="Chrollo: opens Chrollo's menu, presses E (his ability), then clicks the placed unit you pick here. The game removes that unit when the ability is used on it. Choose Chrollo's slot on the left">Chrollo</button>
-            <select class="chrollo-only" id="bOnSlot" style="display:none" title="The slot of the unit Chrollo's ability is used on (it has to be placed before this step)"></select>
-            <select class="chrollo-only" id="bOnUnit" style="display:none" title="Which of that slot's units is clicked (counted in the order they were placed)"></select>
-            <label class="fld manual-only" style="display:none">Clicks<input type="number" id="bClicks" min="1" max="999" value="1" style="width:60px" title="How many times E is pressed (each unit the step picks)"></label>
-            <button class="chip charm-only" id="bRepeat" style="display:none" title="Repeat: the charm is clicked now and again every N seconds until VICTORY or DEFEAT is detected. The build order doesn't wait here: it goes on with the next steps while the charm keeps being clicked. Off: clicked once, in its turn">Repeat</button>
-            <label class="fld charm-rep" style="display:none">Every<input type="number" id="bCharmSecs" min="1" max="3600" value="30" style="width:64px" title="Seconds between repeats (1 to 3600)">seconds</label>
+            <div class="bf" id="bSlotBox"><span class="cap">Unit slot</span><div class="seg" id="bSlotSeg" role="group" aria-label="Unit slot"></div><select id="bSlot" hidden></select></div>
+            <label class="bf" id="bCountBox"><span class="cap" id="bCountCap">How many</span><select id="bCount"></select></label>
+            <label class="bf grow" id="bUpBox"><span class="cap" id="bUpCap">Upgrade each</span><select id="bUp"></select></label>
+            <div class="bf place-only"><span class="cap">Where (optional)</span><div class="ctl">
+              <button class="chip" id="bHill" aria-pressed="false" title="Hill: this step's units go on the green hills the game shows while one is held (none seen: the step is skipped).">Hill</button>
+              <button class="chip" id="bFarm" aria-pressed="false" title="Farm: this step's units are placed from the outside of the map inward (edges and corners first), the opposite of the Grid pattern. With Hill too: the hill spots, from the outside in.">Farm spots</button>
+              <select id="bNear" aria-label="Near a unit" title="Near: this step's units go as close as they fit to a unit already placed (e.g. slot 3 next to the first slot 3). Not placed yet when the step comes: they're placed as usual"></select>
+              <select class="near-only" id="bNearUnit" aria-label="Which unit" style="display:none" title="Which of that slot's units (1 = the first one placed)"></select></div></div>
+            <div class="bf auto-only"><span class="cap">How to use it</span><div class="seg" id="bHow" role="group" aria-label="How to use the ability"></div></div>
+            <div class="bf chrollo-only"><span class="cap">Use it on</span><div class="ctl">
+              <select id="bOnAcc" aria-label="Whose unit" title="My unit: the game removes it when the ability is used on it. An account: a unit that account placed, which stays on the map. Needs Farm with all accounts (Custom > MultiAcc) and everyone in the same match"></select>
+              <select id="bOnSlot" aria-label="Slot to use it on" title="The slot of the unit Chrollo's ability is used on (it has to be placed before this step)"></select>
+              <select id="bOnUnit" aria-label="Unit to use it on" title="Which of that slot's units is clicked (counted in the order they were placed)"></select></div></div>
+            <label class="bf manual-only"><span class="cap">Press E</span><span class="ctl"><input type="number" id="bClicks" min="1" max="999" value="1" style="width:60px" title="How many times E is pressed (each unit the step picks)">times</span></label>
+            <label class="bf wait-only"><span class="cap">Wait for</span><span class="ctl"><input type="number" id="bWait" min="1" max="3600" value="10" style="width:76px" title="The build order holds here this many seconds, then goes on with the next step">seconds</span></label>
+            <label class="bf hordes-only"><span class="cap">Auto Hordes</span><select id="bHordes" title="Nightmare only: presses this button next to Auto Hordes at the top of Heaven's Stadium, in its turn (the one that's on turns red)"><option value="1">Press No</option><option value="3">Press Yes</option></select></label>
+            <label class="bf charm-only"><span class="cap">Charm</span><select id="bCharm" title="Nightmare only: which square of the Charms panel (bottom left, under Defenses) is clicked, counted from the left. One click uses the charm"><option value="1">Charm 1</option><option value="2">Charm 2</option><option value="3">Charm 3</option></select></label>
+            <div class="bf walls-only"><span class="cap">Walls</span><span class="ctl" id="bWallsInfo" title="Nightmare only: a Wall goes on each Wall spot you picked in ModeConfig > Nightmare > My defense spots, in their order and turned like you set them there (Use my spots doesn't need to be on)"></span></div>
+            <div class="bf rep-only"><span class="cap">Repeat</span><div class="ctl"><div class="seg" id="bRepeat" role="group" aria-label="Repeat"></div>
+              <label class="ctl charm-rep"><input type="number" id="bCharmSecs" min="1" max="3600" value="30" style="width:64px" title="Seconds between repeats (1 to 3600)">seconds</label></div></div>
             <button class="btn acc" id="bAdd"><svg class="i" data-icon="plus"></svg>Add step</button>
-            <button class="btn" id="bCancel" style="display:none" title="Stop editing this step (nothing changes)">Cancel</button>
           </div>
         </div>
       </div>

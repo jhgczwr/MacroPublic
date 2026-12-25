@@ -1318,7 +1318,7 @@ NextIconKinds(f, bg) {
         out.Push("Rare_Chest")
     if f.Y >= 12 && f.Rd < 4
         out.Push("Hoard")
-    if f.GB >= 4 && f.Br >= 12 && f.G < 6 && f.P < 10
+    if (f.GB >= 4 || f.GB >= 2 && f.Br >= 16 && f.Rd < 4 && f.Dk < 5) && f.Br >= 12 && f.G < 6 && f.P < 10
         out.Push("Chest")
     if f.P >= 5 && f.Br <= 5 && f.G < 6 && f.Y < 4 && (f.Dk >= 5 || h <= 5) && !(bg = "purple" && f.Dk < 10)
         out.Push("Shrine")
@@ -1331,7 +1331,7 @@ NextIconKinds(f, bg) {
     return out
 }
 
-RoomBefore(x, y) => x.score != y.score ? x.score > y.score : RoomTie(x) != RoomTie(y) ? RoomTie(x) > RoomTie(y) : x.rank != y.rank ? x.rank < y.rank : RoomSpare(x) != RoomSpare(y) ? RoomSpare(x) > RoomSpare(y) : x.cursed != y.cursed ? !x.cursed : RoomBad(x) < RoomBad(y)
+RoomBefore(x, y) => x.score != y.score ? x.score > y.score : RoomTie(x) != RoomTie(y) ? RoomTie(x) > RoomTie(y) : RoomAhead(x) != RoomAhead(y) ? RoomAhead(x) > RoomAhead(y) : x.rank != y.rank ? x.rank < y.rank : RoomSpare(x) != RoomSpare(y) ? RoomSpare(x) > RoomSpare(y) : x.cursed != y.cursed ? !x.cursed : RoomBad(x) < RoomBad(y)
 RoomBad(p) => p.HasOwnProp("bad") ? p.bad : 0
 RoomTie(p) => p.HasOwnProp("tie") ? p.tie : 0
 RoomSpare(p) => p.HasOwnProp("spare") ? p.spare : 0
@@ -2681,6 +2681,8 @@ ReadChestReward(ms := 2500) {
 }
 
 CollectRewards() {
+    if ChestCode()
+        return ChestCollect()
     last := ReadChestReward(2500)
     if !IsObject(last)
         return ClaimReward()
@@ -3890,6 +3892,29 @@ MapNames() {
 
 IsLoaded() => Det("VoteStart") || Det("Yen") || Det("Units") || GreenBarAt(320, 60)
 
+StageBarUp() {
+    try {
+        WinGetClientPos &ox, &oy, , , RBX
+        Fresh()
+        scr := FindText()
+        loop 6 {
+            y := 47 + A_Index, hits := 0, total := 0
+            for from in [180, 470] {
+                x := from
+                while x < from + 150 {
+                    col := scr.GetColor(ox + x, oy + y, 0)
+                    r := (col >> 16) & 0xFF, g := (col >> 8) & 0xFF, b := col & 0xFF
+                    hits += g >= 200 && r <= 70 && b <= 70 || r >= 150 && g <= 70 && b <= 70 || r >= 40 && r <= 110 && g <= 20 && b <= 20
+                    total++, x += 6
+                }
+            }
+            if hits / total >= 0.7
+                return true
+        }
+    }
+    return false
+}
+
 PlayStage() {
     global stageActive, stageStart, placedUnits, lastResult, postStage, curMap, allPlaced, slotPrice, mapHow, multiAskLater
     if !stageActive {
@@ -4044,7 +4069,7 @@ GoToSpot(mapName, walk := true, force := false) {
     if tp
         TeleportToSpawn()
     if cfg["zoom"]
-        CamLineUp(NightmareMode() || MistyTowerNoStraight() ? -1 : 0)
+        CamLineUp(NightmareMode() || MistyTowerNoStraight() || FoolNoStraight() ? -1 : 0)
     if tp && walk
         WalkRoute(mapName)
 }
@@ -4086,7 +4111,7 @@ ZoomCameraNow(want := -1) {
     CamStepFocus()
     CamStepZoomIn()
     CamStepClick()
-    if want >= 0 && TurnCamera(want) && CamFineOn() && !MistyTowerNoStraight() && !DungeonNoStraight()
+    if want >= 0 && TurnCamera(want) && CamFineOn() && !MistyTowerNoStraight() && !DungeonNoStraight() && !FoolNoStraight()
         FineCamera(want)
     CamStepTiltDown()
     CamStepZoomOut()
@@ -4651,6 +4676,7 @@ KeyTurn(want, face, again := true) {
 
 CamFineOn() => cfg.Has("camFine") && cfg["camFine"]
 DungeonNoStraight() => cfg.Get("dgNoStraight", 0) && cfg.Get("mode", "Dungeon") = "Dungeon" && !challengeOn
+FoolNoStraight() => cfg.Get("foolNoStraight", 0) && FoolMode()
 CamFineTol() => cfg.Has("camQuick") && cfg["camQuick"] ? 2 : cfg.Has("camFineTol") ? ClampInt(cfg["camFineTol"], 0, 30, 5) : 5
 global camFineSign := 1
 global camFineBusy := false
@@ -5990,8 +6016,8 @@ StepText(st) {
     if st.kind = "prio"
         return "Set slot " st.slot "'s targeting to " PrioName(st.prio) ", " (st.HasOwnProp("units") && st.units ? "unit " st.units " only" : "all units")
     if st.kind = "auto" && st.HasOwnProp("onSlot") && st.onSlot
-        return "Chrollo ability: slot " st.slot " (" (st.HasOwnProp("units") && st.units ? "unit " st.units " only" : "all units") "), then click slot " st.onSlot "'s unit " st.onUnit
-            . (st.HasOwnProp("rep") && st.rep ? ", tries again every " st.repSecs " s until it works" : "")
+        return "Chrollo ability: slot " st.slot " (" (st.HasOwnProp("units") && st.units ? "unit " st.units " only" : "all units") "), then click " (ChrolloMate(st) ? "Account " st.onAcc "'s " : "") "slot " st.onSlot "'s unit " st.onUnit
+            . (st.HasOwnProp("rep") && st.rep ? (ChrolloMate(st) ? ", again every " st.repSecs " s until the round ends" : ", tries again every " st.repSecs " s until it works") : "")
     if st.kind = "auto" && st.HasOwnProp("manual") && st.manual
         return "Press E for slot " st.slot "'s ability " st.count " time" (st.count = 1 ? "" : "s") " (Manual), " (st.HasOwnProp("units") && st.units ? "unit " st.units " only" : "all units")
             . (st.HasOwnProp("rep") && st.rep ? ", again every " st.repSecs " s until the round ends" : "")
@@ -8233,16 +8259,32 @@ ManualAbilityStep(i, st) {
     }
 }
 
+ChrolloMate(st) => st.HasOwnProp("onAcc") && st.onAcc ? true : false
+
 ChrolloAbilityStep(i, st) {
-    pick := st.HasOwnProp("units") ? st.units : 0, list := [], k := 0, n := 0, t := 0
+    pick := st.HasOwnProp("units") ? st.units : 0, list := [], k := 0, n := 0, t := 0, mate := ChrolloMate(st)
     for u in placedUnits {
-        if u.slot = st.onSlot && ++n = st.onUnit
+        if !mate && u.slot = st.onSlot && ++n = st.onUnit
             t := u
         if u.slot = st.slot && (++k = pick || !pick) && !u.lost
             list.Push(u)
     }
     if !list.Length {
         AddLog("Step " i ": " (pick ? "slot " st.slot " has no unit " pick " placed" : "no slot " st.slot " units placed yet") ", skipping")
+        return
+    }
+    if mate {
+        if !IsObject(t := MultiMateUnit(st, multiBig, &why)) {
+            AddLog("Step " i ": " why ", Chrollo has nobody to click, skipping")
+            return
+        }
+        for u in list {
+            if StageOver()
+                return
+            Step("build order: Chrollo's ability on Account " st.onAcc "'s slot " st.onSlot " unit " st.onUnit)
+            if ChrolloUseMate(u, t, st)
+                return
+        }
         return
     }
     if IsObject(t) && UnitGone(t) {
@@ -8267,6 +8309,8 @@ ChrolloAbilityStep(i, st) {
 }
 
 ChrolloDone(st) {
+    if ChrolloMate(st)
+        return !IsObject(MultiMateUnit(st, multiBig, , &later)) && !later
     n := 0
     if st.HasOwnProp("onSlot") && st.onSlot
         for u in placedUnits
@@ -8344,6 +8388,31 @@ ChrolloUse(u, t, st) {
     }
     AddLog("Slot " u.slot ": Chrollo's ability didn't work, slot " st.onSlot "'s unit " st.onUnit " is still there. It may be on cooldown")
     return false
+}
+
+ChrolloUseMate(u, t, st) {
+    at := t.HasOwnProp("hit") ? t.hit : [t.dx, t.dy], x := t.x + at[1], y := t.y + at[2]
+    if !OpenUnit(u) {
+        AddLog("Slot " u.slot ": its menu didn't open, Chrollo's ability not used")
+        return false
+    }
+    Wait(300)
+    ClickAbilitySquare()
+    Wait(600)
+    Stale()
+    if UnitMenuOpen() && x <= 360 && y >= 150 && y <= 410 {
+        CloseMenuClick()
+        Wait(300)
+    }
+    Clk(x, y)
+    Wait(500)
+    Stale()
+    if UnitMenuOpen() {
+        CloseMenuClick()
+        Wait(200)
+    }
+    AddLog("Slot " u.slot ": Chrollo's ability clicked once on Account " st.onAcc "'s slot " st.onSlot " unit " st.onUnit)
+    return true
 }
 
 ChrolloMenuOf(u, other) {

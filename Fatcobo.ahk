@@ -19,6 +19,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\MultiAcc.ahk
 #Include %A_ScriptDir%\Lib\MultiFarm.ahk
 #Include %A_ScriptDir%\Lib\DebugRec.ahk
+#Include %A_ScriptDir%\Lib\ChestRead.ahk
 #Include %A_ScriptDir%\Lib\AutoUpdate.ahk
 
 global APP_VER := AppVersion()
@@ -838,7 +839,7 @@ SetBuild(steps) {
                 near: kind = "place" && IsInteger(st.Get("near", 0)) ? ClampInt(st.Get("near", 0), 0, 6, 0) : 0,
                 nearUnit: kind = "place" && IsInteger(st.Get("nearUnit", 1)) ? ClampInt(st.Get("nearUnit", 1), 1, 20, 1) : 1})
         else if kind = "auto" && IsInteger(slot)
-            list.Push(AutoStepOf(slot, count, units, st.Get("manual", 0), st.Get("rep", 0), st.Get("repSecs", 30), st.Get("onSlot", 0), st.Get("onUnit", 1)))
+            list.Push(AutoStepOf(slot, count, units, st.Get("manual", 0), st.Get("rep", 0), st.Get("repSecs", 30), st.Get("onSlot", 0), st.Get("onUnit", 1), st.Get("onAcc", 0)))
         else if kind = "prio" && IsInteger(slot)
             list.Push(PrioStepOf(slot, st.Get("prio", count), units))
         else if kind = "wait" && IsInteger(count)
@@ -1872,7 +1873,7 @@ IndexOf(arr, val) {
 DefaultConfig() {
     return Map(
         "pattern", "Spiral", "useSpots", 1, "saveForTop", 0, "autoAbility", 1,
-        "zoom", 1, "camFine", 0, "camFineTol", 5, "camQuick", 0, "dgNoStraight", 0, "camClickX", 300, "camClickY", 300, "camDragY", 400, "moreRoom", 1, "fastPlace", 1, "placeBox", "", "placeCut", "", "farmSpot", "", "farmBox", "", "placeBoxSaves", "", "nmPathBox", "", "nmPathCut", "", "nmMySpots", 0, "nmSpots", "", "nmSpotSaves", "", "tpSpawn", 1, "saveChests", 1, "buyShop", 1,
+        "zoom", 1, "camFine", 0, "camFineTol", 5, "camQuick", 0, "dgNoStraight", 0, "foolNoStraight", 0, "camClickX", 300, "camClickY", 300, "camDragY", 400, "moreRoom", 1, "fastPlace", 1, "placeBox", "", "placeCut", "", "farmSpot", "", "farmBox", "", "placeBoxSaves", "", "nmPathBox", "", "nmPathCut", "", "nmMySpots", 0, "nmSpots", "", "nmSpotSaves", "", "tpSpawn", 1, "saveChests", 1, "buyShop", 1,
         "denyAllShrines", 0, "denyUnknownShrine", 1, "stopAfterDefeat", 0, "stopDefeats", 1,
         "placeSpeed", 1, "placeTurbo", 0, "webhook", "", "webhookMore", "", "chestHook", "", "hookRuns", 1, "psLink", "", "partyOn", 0, "partyRole", "Member", "partyName", "", "partyDir", "", "multiFrames", 1, "multiApart", 1, "multiTeams", "", "multiOrder", "", "multiLabels", "", "multiFarm", 0, "multiLeech", "", "multiView", 0, "multiAreas", "", "multiSpots", "", "fixOnStart", 1, "tolerance", 2, "retries", 3, "useBuild", 0,
         "accent", "Petal", "lookTheme", "Paper", "lookPaper", "#efe3c8", "lookAcc", "#ff8a3d", "lookCorner", 0, "lookLine", 1, "lookFont", 0, "lookDots", 0, "lookStrip", 0,
@@ -1934,7 +1935,7 @@ ReadBuild(sec, most) {
                 near: f[1] = "place" && f.Length >= 8 && IsInteger(f[8]) ? ClampInt(f[8], 0, 6, 0) : 0,
                 nearUnit: f.Length >= 9 && IsInteger(f[9]) ? ClampInt(f[9], 1, 20, 1) : 1})
         else if f.Length >= 4 && f[1] = "auto" && IsInteger(f[2])
-            list.Push(AutoStepOf(f[2], f[3], f.Length >= 5 ? f[5] : 0, BuildFlag(f, 6), BuildFlag(f, 7), f.Length >= 8 ? f[8] : 30, f.Length >= 9 ? f[9] : 0, f.Length >= 10 ? f[10] : 1))
+            list.Push(AutoStepOf(f[2], f[3], f.Length >= 5 ? f[5] : 0, BuildFlag(f, 6), BuildFlag(f, 7), f.Length >= 8 ? f[8] : 30, f.Length >= 9 ? f[9] : 0, f.Length >= 10 ? f[10] : 1, f.Length >= 11 ? f[11] : 0))
         else if f.Length >= 4 && f[1] = "prio" && IsInteger(f[2])
             list.Push(PrioStepOf(f[2], f[3], f.Length >= 5 ? f[5] : 0))
         else if f.Length >= 4 && f[1] = "wait" && IsInteger(f[3])
@@ -1955,11 +1956,12 @@ CharmStepOf(slot, secs, rep) {
 WallsStepOf(secs, rep) {
     return {kind: "walls", slot: 1, count: ClampInt(secs, 1, 3600, 30), up: 0, units: 0, rep: rep ? 1 : 0, hill: 0, farm: 0}
 }
-AutoStepOf(slot, count, units, manual, rep := 0, repSecs := 30, onSlot := 0, onUnit := 1) {
+AutoStepOf(slot, count, units, manual, rep := 0, repSecs := 30, onSlot := 0, onUnit := 1, onAcc := 0) {
     m := manual ? 1 : 0, r := m && rep ? 1 : 0
     return {kind: "auto", slot: ClampInt(slot, 1, 6, 1), count: m && IsInteger(count) ? ClampInt(count, 1, 999, 1) : 1, up: 0,
         units: IsInteger(units) ? ClampInt(units, 0, 20, 0) : 0, manual: m, rep: r, repSecs: IsInteger(repSecs) ? ClampInt(repSecs, 1, 3600, 30) : 30,
-        onSlot: m && IsInteger(onSlot) ? ClampInt(onSlot, 0, 6, 0) : 0, onUnit: IsInteger(onUnit) ? ClampInt(onUnit, 1, 20, 1) : 1, hill: 0, farm: 0}
+        onSlot: m && IsInteger(onSlot) ? ClampInt(onSlot, 0, 6, 0) : 0, onUnit: IsInteger(onUnit) ? ClampInt(onUnit, 1, 20, 1) : 1,
+        onAcc: m && IsInteger(onSlot) && onSlot > 0 && IsInteger(onAcc) ? ClampInt(onAcc, 0, 99, 0) : 0, hill: 0, farm: 0}
 }
 PrioStepOf(slot, prio, units) {
     p := IsInteger(prio) ? ClampInt(prio, 1, PRIO_NAMES().Length, 1) : 1
@@ -1988,7 +1990,7 @@ WriteBuild(ini, sec, list) {
         if st.kind = "charm" || st.kind = "walls"
             line .= "," (st.HasOwnProp("rep") && st.rep ? 1 : 0)
         else if manual && st.HasOwnProp("onSlot") && st.onSlot
-            line .= "," units ",1," (st.rep ? 1 : 0) "," st.repSecs "," st.onSlot "," st.onUnit
+            line .= "," units ",1," (st.rep ? 1 : 0) "," st.repSecs "," st.onSlot "," st.onUnit (st.HasOwnProp("onAcc") && st.onAcc ? "," st.onAcc : "")
         else if manual
             line .= "," units ",1" (st.HasOwnProp("rep") && st.rep ? ",1," st.repSecs : "")
         else if near
@@ -2055,7 +2057,7 @@ class IniDoc {
     }
 }
 
-ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
+ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "foolNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
     "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "multiFrames", "multiApart", "multiTeams", "multiOrder", "multiLabels", "multiFarm", "multiLeech", "multiView", "multiAreas", "multiSpots", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
     "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
     "dmgType", "shopMinCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot", "discordHide"]

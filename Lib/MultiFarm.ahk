@@ -1,6 +1,8 @@
 ﻿global multiBig := 1, multiSwapping := false, multiRunning := false, multiHomeTeam := 1
 global multiStore := Map(), multiOut := Map(), multiRound := Map(), multiEnded := -1, multiOthers := []
 global MULTI_TURN := 25000, MULTI_RETRY := 8000, MULTI_SLICE := 15000
+global MULTI_HOLD := 10000, MULTI_BACK := 8000, MULTI_LONG := 25000, MULTI_CHAIN := 60000, MULTI_PRESS := 4000, multiWaits := Map()
+global multiJobs := [], MULTI_MATE := 600000
 
 class MultiUsed extends Map {
     Has(key) => super.Has(key) || MultiTaken(key)
@@ -22,7 +24,7 @@ MultiFarming() => multiRunning && running && cfg["multiFrames"] && (multiBig != 
 
 MultiFarmBegin() {
     global multiLoad := "", multiWork := "", multiTurnAt := 0, multiAskLater := false
-    global multiSoloRun := false, multiSeen := Map(), multiTally := Map(), multiPokes := Map()
+    global multiSoloRun := false, multiSeen := Map(), multiTally := Map(), multiPokes := Map(), multiWaits := Map()
     global multiRunning, multiHomeTeam, multiStore, multiOut, multiRound, multiEnded, multiOthers
     multiRunning := false
     if !cfg["multiFarm"]
@@ -235,11 +237,11 @@ MultiSteps() {
     return steps
 }
 
-MultiJob(n) => {n: n, steps: "", i: 1, ctx: "", began: false, got: 0, units: [], up: "", since: 0, nextAt: 0, lastAt: 0, done: false, waitEnd: 0, later: [], voted: false, votes: 0}
+MultiJob(n) => {n: n, steps: "", i: 1, ctx: "", began: false, got: 0, units: [], up: "", since: 0, nextAt: 0, lastAt: 0, done: false, waitEnd: 0, endAt: 0, gated: false, later: [], voted: false, votes: 0, want: ""}
 
 MultiStage(ctx) {
-    global multiAskLater
-    jobs := [], home := MultiJob(1), home.ctx := ctx
+    global multiAskLater, multiWaits := Map(), multiJobs := []
+    jobs := multiJobs, home := MultiJob(1), home.ctx := ctx
     if multiAskLater
         home.later.Push([0, {count: 1}]), multiAskLater := false
     jobs.Push(home)
@@ -280,11 +282,13 @@ MultiStage(ctx) {
                 AddLog(MultiName(out.n) " left the match, going on without it this round")
                 continue
             }
-            MultiLeechTick()
+            hold := MultiHold(cur)
+            if !hold
+                MultiLeechTick()
             for j in jobs
                 j.done := j.done || MultiLeech(j.n)
-            now := A_TickCount
-            if MultiIsReady(cur, now) && now - turnAt < MULTI_TURN {
+            now := A_TickCount, back := hold ? 0 : MultiComing()
+            if !back && MultiIsReady(cur, now) && (hold || now - turnAt < MULTI_TURN) {
                 cur.lastAt := now
                 MultiSlice(cur)
                 continue
@@ -292,7 +296,7 @@ MultiStage(ctx) {
             next := "", busy := false
             for j in jobs {
                 busy := busy || !j.done || !MultiLeech(j.n) && MultiTimer(j.n)
-                if j != cur && MultiIsReady(j, now) && (!IsObject(next) || j.lastAt < next.lastAt)
+                if j != cur && !hold && MultiIsReady(j, now) && (!IsObject(next) || j.n = back || next.n != back && j.lastAt < next.lastAt)
                     next := j
             }
             if !busy {
@@ -339,11 +343,12 @@ MultiWaitText(jobs, cur) {
 }
 
 MultiForget(n) {
+    MultiWaitDrop(n)
     if multiStore.Has(n)
         multiStore.Delete(n)
 }
 
-MultiIsReady(j, now) => !MultiLeech(j.n) && (!j.done && now >= j.nextAt || (at := MultiTimer(j.n)) && now >= at)
+MultiIsReady(j, now) => !MultiLeech(j.n) && (!j.done && now >= j.nextAt && !MultiWanting(j) || (at := MultiTimer(j.n)) && now >= at)
 
 MultiTimer(n) {
     if n != multiBig && !multiStore.Has(n)
@@ -373,11 +378,126 @@ MultiOtherUnits(n) {
     return out
 }
 
-MultiNext(j) => (j.i++, j.began := false)
+MultiByLabel(k) {
+    if multiBig && MultiLabel(multiBig) = k
+        return multiBig
+    for h, a in multiAlts
+        if MultiLabel(a.n) = k
+            return a.n
+    return 0
+}
+
+MultiMateUnit(st, me, &why := "", &later := false) {
+    why := "", later := false, name := "Account " st.onAcc
+    if !MultiFarming() || multiSoloRun {
+        why := name "'s units are only known with Farm with all accounts on and everyone in the same match"
+        return 0
+    }
+    if !(n := MultiByLabel(st.onAcc)) || multiOut.Has(n) {
+        why := name " isn't open"
+        return 0
+    }
+    if n = me {
+        why := name " is this account itself (pick My unit for its own units)"
+        return 0
+    }
+    if !multiRound.Has(n) || MultiLeech(n) {
+        why := name " isn't playing this round"
+        return 0
+    }
+    k := 0, units := n = multiBig ? placedUnits : multiStore.Has(n) ? multiStore[n]["placedUnits"] : []
+    for u in units {
+        if u.slot != st.onSlot || ++k != st.onUnit
+            continue
+        if !UnitGone(u) && !u.lost
+            return u
+        why := name "'s slot " st.onSlot " unit " st.onUnit " " (UnitGone(u) ? "is gone" : "can't be found on the map")
+        return 0
+    }
+    why := name "'s slot " st.onSlot " unit " st.onUnit " isn't placed"
+    for j in multiJobs
+        if j.n = n && !j.done
+            later := true
+    return 0
+}
+
+MultiWanting(j) {
+    if !IsObject(j.want)
+        return false
+    MultiMateUnit(j.want, j.n, , &later)
+    return later && A_TickCount - j.since < MULTI_MATE
+}
+
+MultiNext(j, at := 0) {
+    j.i++, j.began := false, j.waitEnd := 0, j.endAt := at ? at : A_TickCount
+    if (due := MultiWaitDue(j)) && due - A_TickCount > MULTI_HOLD {
+        j.began := true, j.waitEnd := due, j.nextAt := due - MULTI_BACK
+        multiWaits[j.n] := {due: due, back: j.nextAt}
+        AddLog("Step " j.i ": " StepText(j.steps[j.i]))
+    }
+}
+
+MultiStepKind(j, i) => IsObject(j.steps) && i >= 1 && i <= j.steps.Length ? j.steps[i].kind : ""
+
+MultiWaitDue(j) => MultiStepKind(j, j.i) != "wait" ? 0 : j.waitEnd ? j.waitEnd : (j.endAt ? j.endAt : A_TickCount) + j.steps[j.i].count * 1000
+
+MultiHold(j) {
+    if !IsObject(j) || j.done
+        return false
+    if due := MultiWaitDue(j)
+        return due - A_TickCount <= MULTI_HOLD
+    return !j.began && MultiStepKind(j, j.i) != "" && MultiStepKind(j, j.i - 1) = "wait"
+}
+
+MultiPressOk(j) => !MultiHold(j) || (due := MultiWaitDue(j)) && due - A_TickCount > MULTI_PRESS
+
+MultiComing(early := 0) {
+    best := 0, at := 0
+    for n, w in multiWaits
+        if n != multiBig && !multiOut.Has(n) && !MultiLeech(n) && A_TickCount >= w.back - early && (!best || w.due < at)
+            best := n, at := w.due
+    return best
+}
+
+MultiOtherWait() {
+    for n, w in multiWaits
+        if n != multiBig && !multiOut.Has(n) && !MultiLeech(n) && w.due - A_TickCount <= MULTI_CHAIN
+            return n
+    return 0
+}
+
+MultiWaitDrop(n) {
+    if multiWaits.Has(n)
+        multiWaits.Delete(n)
+}
+
+MultiWait(j, st) {
+    if !j.waitEnd
+        j.waitEnd := MultiWaitDue(j)
+    if j.waitEnd - A_TickCount > MULTI_HOLD {
+        j.nextAt := j.waitEnd - MULTI_BACK
+        multiWaits[j.n] := {due: j.waitEnd, back: j.nextAt}
+        return false
+    }
+    while (left := j.waitEnd - A_TickCount) > 0 {
+        if StageOver()
+            return false
+        if left > MULTI_PRESS && (at := MultiTimer(j.n)) && A_TickCount >= at {
+            NightmareCharmTick()
+            continue
+        }
+        Step("build order: waiting " Ceil(left / 1000) " s")
+        Wait(Min(left, 500))
+    }
+    MultiWaitDrop(j.n)
+    AddLog("Step " j.i ": wait over, " Format("{:.1f}", (A_TickCount - j.waitEnd) / 1000) " s late")
+    MultiNext(j, j.waitEnd)
+    return true
+}
 
 MultiSlice(j) {
     global multiOthers := MultiOtherUnits(j.n)
-    if (at := MultiTimer(j.n)) && A_TickCount >= at
+    if (at := MultiTimer(j.n)) && A_TickCount >= at && MultiPressOk(j)
         NightmareCharmTick()
     if j.later.Length && !Det("VoteStart") {
         for e in j.later
@@ -407,6 +527,12 @@ MultiSlice(j) {
         return
     }
     st := j.steps[j.i]
+    if !j.began && st.kind != "wait" && MultiStepKind(j, j.i + 1) = "wait" && MultiStepKind(j, j.i - 1) != "wait" && (n := MultiOtherWait()) {
+        j.nextAt := Max(multiWaits[n].back, A_TickCount) + 1000
+        if !j.gated
+            j.gated := true, AddLog("Step " j.i ": has a Wait after it, holding off until " MultiName(n) "'s timed steps are done")
+        return
+    }
     if !j.began {
         j.began := true, j.got := 0, j.units := [], j.up := "", j.since := A_TickCount, j.waitEnd := 0
         AddLog("Step " j.i ": " StepText(st))
@@ -422,6 +548,16 @@ MultiSlice(j) {
             if MultiUpgrade(j, st.up)
                 MultiNext(j)
         case "auto":
+            if ChrolloMate(st) {
+                if !IsObject(j.want) {
+                    j.want := st
+                    if MultiWanting(j)
+                        AddLog("Step " j.i ": waits until Account " st.onAcc " has placed slot " st.onSlot "'s unit " st.onUnit " (10 min at most)")
+                }
+                if MultiWanting(j)
+                    return
+                j.want := ""
+            }
             if st.HasOwnProp("manual") && st.manual {
                 ManualAbilityStep(j.i, st)
                 if st.HasOwnProp("rep") && st.rep
@@ -439,12 +575,8 @@ MultiSlice(j) {
         case "charm": NightmareCharmStep(j.i, st), MultiNext(j)
         case "walls": NightmareWallsStep(j.i, st), MultiNext(j)
         case "wait":
-            if !j.waitEnd
-                j.waitEnd := A_TickCount + st.count * 1000
-            if A_TickCount >= j.waitEnd
-                MultiNext(j)
-            else
-                j.nextAt := j.waitEnd
+            if MultiWait(j, st) && MultiHold(j)
+                MultiSlice(j)
         default:
             if !IsObject(j.up) {
                 most := st.HasOwnProp("units") && st.units ? st.units : 99
@@ -468,6 +600,9 @@ MultiPlace(j, st) {
     part.count := st.count - j.got
     FreeGoneSpots(ctx)
     ctx.till := A_TickCount + MULTI_SLICE, ctx.why := ""
+    for n, w in multiWaits
+        if n != j.n && !multiOut.Has(n) && !MultiLeech(n)
+            ctx.till := Min(ctx.till, Max(w.back, A_TickCount + 1000))
     try {
         if st.HasOwnProp("near") && st.near
             fresh := PlaceNear(ctx, j.i, part)
@@ -511,6 +646,8 @@ MultiUpgrade(j, times) {
         left++
         if StageOver()
             return false
+        if gain && MultiComing()
+            break
         g := UpgradeUnit(u, times < 0 ? 3 : Min(3, times - have), false, times < 0 ? -1 : base + times)
         gain += g
         if !g && !u.maxed && !u.lost
@@ -718,6 +855,11 @@ MultiSoloVote() {
 
 MultiSoloNext(any := false) {
     best := 0, bestAt := 0, bestPri := 9, now := A_TickCount, vote := MultiAllAtSpots()
+    waitLeft := IsObject(multiWork) && !multiWork.done && (due := MultiWaitDue(multiWork)) ? due - now : 0
+    if !any && MultiHold(multiWork)
+        return 0
+    if !any && (n := MultiComing())
+        return n
     for n in MultiSoloOthers() {
         seen := multiSeen.Has(n) ? multiSeen[n] : {at: 0, phase: "room", nextAt: 0, voted: true}
         due := (at := MultiTimer(n)) && now >= at
@@ -730,6 +872,8 @@ MultiSoloNext(any := false) {
         if vote && !seen.voted
             pri := 2, ready := true
         if !ready && !any
+            continue
+        if waitLeft && !any && (seen.phase = "room" || seen.phase = "load") && waitLeft < MULTI_LONG + MULTI_BACK
             continue
         if pri < bestPri || pri = bestPri && seen.at < bestAt
             best := n, bestAt := seen.at, bestPri := pri
@@ -747,6 +891,7 @@ MultiSoloGo(n) {
         try UpdateMapLabel()
         return true
     }
+    MultiWaitDrop(n)
     if n = 1
         MultiGoHome()
     else {
@@ -772,6 +917,7 @@ MultiSoloBuild() {
         return
     if !IsObject(multiWork) {
         stageStart := A_TickCount
+        MultiWaitDrop(multiBig)
         multiWork := MultiJob(multiBig), multiTurnAt := A_TickCount - MULTI_STEP
         if multiSetupAt
             AddLog("Ready to place " Round((A_TickCount - multiSetupAt) / 1000, 1) " s after its map had loaded"), multiSetupAt := 0
@@ -783,7 +929,7 @@ MultiSoloRound() {
 }
 
 MultiSoloTick() {
-    global multiLoad, multiWork, multiTurnAt, allPlaced, multiMapSure, multiSetupAt
+    global multiLoad, multiWork, multiTurnAt, allPlaced, multiMapSure, multiSetupAt, idleSince
     if !MultiSoloCan(multiBig) {
         if n := MultiSoloNext(true)
             return MultiSoloGo(n)
@@ -792,13 +938,17 @@ MultiSoloTick() {
         Chk()
         return
     }
-    phase := MultiPhase()
+    phase := MultiPhase(), hold := phase = "build" && MultiHold(multiWork)
+    if !hold && (n := MultiComing(phase = "room" || phase = "load" ? MULTI_LONG : 0))
+        return MultiSoloGo(n)
     if phase = "room" || !WinExist(RBX) || IsDisconnected() {
         multiLoad := ""
         Tick()
+        MultiSoloStuck(15000)
         return
     }
-    MultiLeechTick()
+    if !hold
+        MultiLeechTick()
     if phase = "load" {
         Step("loading the map")
         res := LoadWait(multiLoad, A_TickCount + 1500)
@@ -817,15 +967,16 @@ MultiSoloTick() {
     if phase = "build" {
         if StageOver() {
             allPlaced := true, multiWork := ""
+            MultiWaitDrop(multiBig)
             Tick()
             return
         }
         now := A_TickCount, ready := MultiIsReady(multiWork, now)
-        if ready && now - multiTurnAt < MULTI_STEP {
+        if ready && (hold || now - multiTurnAt < MULTI_STEP) {
             stepWas := multiWork.i
             MultiSlice(multiWork)
             allPlaced := multiWork.done
-            if multiWork.i != stepWas
+            if multiWork.i != stepWas && !MultiHold(multiWork)
                 multiTurnAt := A_TickCount - MULTI_STEP
             return
         }
@@ -841,13 +992,20 @@ MultiSoloTick() {
     }
     UpgradeAndWatch(A_TickCount + MULTI_WATCH)
     Stale()
-    if stageActive && !StageOver() && IsLoaded() {
+    if stageActive && !StageOver() && (StageBarUp() || IsLoaded()) {
+        idleSince := 0
         if A_TickCount - multiPokes.Get(multiBig, 0) > 300000
             multiPokes[multiBig] := A_TickCount, ClickAway()
         MultiSoloSwitch()
         return
     }
     Tick()
+    MultiSoloStuck(3000)
+}
+
+MultiSoloStuck(ms) {
+    if idleSince && A_TickCount - idleSince >= ms && !IsObject(multiLoad)
+        MultiSoloSwitch()
 }
 
 MultiRetire(why) {

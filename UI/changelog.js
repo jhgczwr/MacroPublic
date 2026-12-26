@@ -1,5 +1,18 @@
 window.CHANGELOG = [
   {
+    v: "1.1.0",
+    date: "2026-12-26",
+    items: [
+      "Dungeon rooms are read better: curses on the right room, a normal chest next to a rare one, thin Hoards, Shrines and the Shielding curse",
+      "A misread room number (like 39 of 20) no longer makes the macro think it's the last room",
+      "The loading screen is no longer taken for the room picker, which could lose a round",
+      "Snowy Kingdom is recognized on the room panel",
+      "Opening chests no longer gets stuck when an item is full (like Cursed Token 20/20). The macro opens the chest screen again and goes on with the rest",
+      "Chest rewards: amounts of x1 (Stat Cube, Cursed Token...) are read right and faster",
+      "The screen stays on while the macro runs. If Roblox's picture gets stuck small, the macro redraws it or waits instead of clicking in the wrong places",
+    ],
+  },
+  {
     v: "1.0.9",
     date: "2026-12-25",
     items: [

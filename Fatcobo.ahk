@@ -1117,6 +1117,8 @@ FixWindowNow(*) {
 
 ClockTick() {
     UpdateStats()
+    if running
+        KeepAwake()
 }
 
 DockGui() {

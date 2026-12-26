@@ -260,6 +260,7 @@ EngineRun() {
     loop {
         try {
             Chk()
+            PictureCheck()
             MultiSolo() ? MultiSoloTick() : Tick()
             errors := 0
         } catch PartyRejoin as err {
@@ -828,7 +829,7 @@ ScanRooms() {
             kind := "Opening"
         else if Seen(ar.x1, ar.y1, ar.x2, ar.y2, DungeonRoomBorderBoss, 0.1)
             kind := "Boss"
-        if kind = "Available" && ColorShare(ar.cx - 35, 328, ar.cx + 35, 393, IsCurseRoom) >= 0.4
+        if (kind = "Available" || kind = "Boss") && ColorShare(ar.cx - 35, 328, ar.cx + 35, 393, IsCurseRoom) >= 0.4
             kind := "Cursed"
         if kind != ""
             found.Push({i: i, kind: kind, a: ar})
@@ -859,7 +860,12 @@ ChooseRoom(rooms) {
     if WaitFor(() => SpecialScreen(), 1200)
         return
     Stale()
-    for nr in ScanRooms()
+    again := ScanRooms()
+    if !again.Length {
+        AddLog("The room picker was only there for a moment, not picking")
+        return
+    }
+    for nr in again
         for r in rooms
             if r.i = nr.i && nr.kind = "Cursed" && r.kind = "Available" {
                 r.kind := "Cursed"
@@ -1316,7 +1322,7 @@ NextIconKinds(f, bg) {
         out.Push("Open")
     if f.Rd >= 6 && f.Br >= 15
         out.Push("Rare_Chest")
-    if f.Y >= 12 && f.Rd < 4
+    if f.Y >= 12 && f.Rd < 4 || f.Y >= 3 && f.n <= 50 && h >= 12 && f.Rd < 4 && !f.P && !f.GB && !f.G && !f.W
         out.Push("Hoard")
     if (f.GB >= 4 || f.GB >= 2 && f.Br >= 16 && f.Rd < 4 && f.Dk < 5) && f.Br >= 12 && f.G < 6 && f.P < 10
         out.Push("Chest")
@@ -1324,7 +1330,9 @@ NextIconKinds(f, bg) {
         out.Push("Shrine")
     else if f.Dk >= 5 && f.Gy * 10 >= f.n * 3 && f.Y < 4 && f.Rd < 4 && f.G < 6 && f.W < 5 && f.P < 5 && f.Br <= 2 && f.GB < 4
         out.Push("Shrine")
-    if bg = "purple" && f.P >= 15 && f.Y < 4 && f.Dk < 10
+    else if bg = "green" && f.Gy >= 13 && f.Gy * 10 >= f.n * 7 && f.n <= 40 && w <= 9 && h >= 5 && !f.Y && !f.Rd && !f.G && !f.W && !f.P && !f.Br && !f.GB
+        out.Push("Shrine")
+    if bg = "purple" && (f.P >= 15 || f.P >= 12 && f.n >= 90) && f.Y < 4 && f.Dk < 10
         out.Push("Curse")
     if !out.Length && f.Br >= 5 && f.G < 6 && f.GB < 4 && f.Y < 4 && f.Rd < 6 && f.P < 15 && f.W < 5
         out.Push("Shop")
@@ -1596,9 +1604,9 @@ BaseValue(kind, shopOk := true) {
 RareChestAt(r) => ImgFind(RareChestImage, r.a.cx - 48, 315, r.a.cx + 48, 462, &ix, &iy, 15, 0.2)
 
 ChestLabels(r) {
-    if !(ok := FT(&fx, &fy, r.a.sx1, r.a.sy1, r.a.sx2, r.a.sy2, 0.2, 0.2, Chest))
+    if !(ok := FT(&fx, &fy, r.a.sx1, r.a.sy1, r.a.sx2, r.a.sy2, 0.2, 0.2, Chest, , 1))
         return 0
-    if sh := FT(&sx, &sy, r.a.sx1, r.a.sy1, r.a.sx2, r.a.sy2, 0.15, 0.15, ShrineLabel()) {
+    if sh := FT(&sx, &sy, r.a.sx1, r.a.sy1, r.a.sx2, r.a.sy2, 0.15, 0.15, ShrineLabel(), , 1) {
         keep := []
         for f in ok {
             fake := false
@@ -1791,6 +1799,16 @@ CurseBadness(name) {
     return i ? 10 - i : 1
 }
 
+PanelDepth(d, raw) {
+    ok := IsInteger(d) && Integer(d) >= 1 && Integer(d) <= dungeonTotal
+    if !RegExMatch(raw, "(?<!\d)(\d{1,2})\s*/\s*(\d{2})(?!\d)", &m) || Integer(m[2]) != dungeonTotal || Integer(m[1]) < 1 || Integer(m[1]) > dungeonTotal
+        return ok ? Integer(d) : ""
+    top := Integer(m[1])
+    if ok && Integer(d) != top && IsInteger(curDepth) && (Integer(d) = curDepth || Integer(d) = curDepth + 1)
+        return Integer(d)
+    return top
+}
+
 EnterRoom() {
     global bossDone, stageActive, dungeonTotal, closeStreak
     Step("entering the room")
@@ -1841,6 +1859,8 @@ EnterRoom() {
     }
     if at && (!IsInteger(depth) || Integer(depth) != at)
         depth := at
+    else if !at
+        depth := PanelDepth(depth, raw)
     if roomMap = ""
         AddLog("Couldn't read the map on the room panel" (raw != "" ? ". It said: " SubStr(Trim(RegExReplace(raw, "\s+", " ")), 1, 70) : " (no text found)"))
     ClickDet("Enter", 0, -30, 15000)
@@ -2539,7 +2559,7 @@ HandleShrine() {
 }
 
 HandleChests() {
-    global bossDone, chestsDone
+    global bossDone, chestsDone, chestLost
     static hookTick := 0
     if !bossDone && IsInteger(curDepth) && Integer(curDepth) >= dungeonTotal {
         bossDone := true
@@ -2561,10 +2581,15 @@ HandleChests() {
         if (u := ChestHookUrl()) != "" && !IndexOf(WebhookUrls(), u)
             SendWebhookTo(u, "Opening chests", desc, 0xA855F7, "", img, false)
     }
+    chestLost := false
     n := OpenChestSlot(565, 260) + OpenChestSlot(565, 320)
     stat.chests += n
     UpdateStats()
     AddLog("Opened " n " chest" (n = 1 ? "" : "s"))
+    if chestLost && !ChestUp() {
+        AddLog("The chest screen didn't come back. Going on with the rest when it's open again")
+        return
+    }
     chestsDone := true
     ClickDungeonContinue()
     WaitFor(() => !ChestUp() || LeavePopupUp(), 1500)
@@ -2572,12 +2597,16 @@ HandleChests() {
 
 OpenChestSlot(x, y) {
     opened := 0
-    loop 30 {
+    loop chestLost ? 0 : 30 {
+        if A_Index > 1 && !WaitFor(ChestUp, 2500)
+            break
         Clk(x, y)
         if !WaitFor(() => !ChestUp(), 1500)
             break
-        CollectRewards()
+        back := CollectRewards()
         opened++
+        if !back
+            break
     }
     return opened
 }
@@ -2693,7 +2722,7 @@ CollectRewards() {
         loop {
             Wait(150)
             Stale()
-            if Det("Chest")
+            if ChestBack()
                 return true
             if Det("EndScreen")
                 return ClaimReward()
@@ -2790,16 +2819,16 @@ LootList(loot := "") {
 }
 
 ClaimReward() {
-    loop 40 {
+    global chestLost
+    loop 8 {
         ClickAway()
-        if WaitFor(() => Det("Chest") || Det("EndScreen"), 700, 100) {
-            if Det("Chest")
-                return true
-            Clk(490, 120)
-            WaitFor(() => Det("Chest"), 1500)
+        if WaitFor(ChestBack, 700, 100)
             return true
-        }
+        if A_Index >= 2 && ChestReopen()
+            return true
     }
+    chestLost := true
+    SaveDebugShot("chest_lost")
     return false
 }
 
@@ -3075,6 +3104,11 @@ LoadWait(ld, stopAt := 0) {
         if (IsLoaded() && !enterUp && !roomsUp) || (ld.lenient && InStageWorld())
             return "loaded"
         if A_TickCount - ld.t0 > 6000 && (enterUp || roomsUp || SpecialScreen() || ScanRooms().Length || Det("FinishDungeon")) {
+            if !ld.HasOwnProp("backAt") || !ld.backAt
+                ld.backAt := A_TickCount
+        } else
+            ld.backAt := 0
+        if ld.backAt && A_TickCount - ld.backAt >= 1500 {
             if enterUp
                 AddLog("The room's Enter button is still there (it didn't go in): picking the room again")
             else if roomsUp
@@ -3576,7 +3610,7 @@ SaneDepth(d) {
                         return want
                     }
         }
-    return d
+    return cfg["mode"] = "Dungeon" && n > dungeonTotal ? "" : d
 }
 
 MapFromLoadingText() {
@@ -3617,7 +3651,7 @@ MatchMapName(txt) {
     name := MatchMapStrict(txt)
     name := name != "" ? name : MatchMapLoose(txt)
     if RegExMatch(name, "^(Snowy|Fabled) Kingdom") {
-        snowy := RegExMatch(txt, "i)sn[o0]w|n[o0]wy|[o0]wy\b"), fabled := RegExMatch(txt, "i)fab|ab[l1I]ed|b[l1I]ed\b")
+        snowy := RegExMatch(txt, "i)\bsn[o0]|n[o0]wy|[o0]wy\b"), fabled := RegExMatch(txt, "i)fab|ab[l1I]ed|b[l1I]ed\b")
         if snowy && !fabled
             name := RegExReplace(name, "^Fabled", "Snowy")
         else if fabled && !snowy
@@ -10012,6 +10046,113 @@ HasFrame() {
     return false
 }
 
+KeepAwake() {
+    static at := -60000
+    if A_TickCount - at < 20000
+        return
+    at := A_TickCount
+    try DllCall("SetThreadExecutionState", "UInt", 3)
+}
+
+PictureSmall() {
+    if !WindowOk()
+        return false
+    try {
+        WinGetClientPos &ox, &oy, &cw, &ch, RBX
+        if cw < 700 || ch < 500
+            return false
+        Stale()
+        Fresh()
+        scr := FindText()
+        base := scr.GetColor(ox + 600, oy + 450, 0) & 0xFFFFFF
+        y := 20
+        while y <= 580 {
+            x := y < 310 ? MULTI_W + 20 : 20
+            while x <= 780 {
+                if ColorFar(scr.GetColor(ox + x, oy + y, 0), base, 12)
+                    return false
+                x += 40
+            }
+            y += 40
+        }
+        hits := 0, total := 0, y := 20
+        while y <= MULTI_H - 20 {
+            x := 20
+            while x <= MULTI_W - 20 {
+                total++, hits += ColorFar(scr.GetColor(ox + x, oy + y, 0), base, 40)
+                x += 20
+            }
+            y += 20
+        }
+        return hits >= total * 0.3
+    }
+    return false
+}
+
+ColorFar(c, b, by) => Abs(((c >> 16) & 0xFF) - ((b >> 16) & 0xFF)) > by || Abs(((c >> 8) & 0xFF) - ((b >> 8) & 0xFF)) > by || Abs((c & 0xFF) - (b & 0xFF)) > by
+
+PictureRedraw() {
+    global multiSwapping
+    was := multiSwapping, multiSwapping := true
+    try {
+        WinMove , , WIN_W - 60, WIN_H - 60, RBX
+        Sleep 400
+        FixWindow()
+        Sleep 600
+        if !PictureSmall()
+            return true
+        WinMinimize RBX
+        Sleep 500
+        WinRestore RBX
+        Sleep 500
+        FixWindow()
+        Sleep 900
+        return !PictureSmall()
+    } catch
+        return false
+    finally
+        multiSwapping := was
+}
+
+PictureCheck(wait := true) {
+    static at := 0, lastFix := -60000
+    if wait {
+        if A_TickCount - at < 5000
+            return true
+        at := A_TickCount
+    }
+    if !PictureSmall()
+        return true
+    t0 := A_TickCount
+    while A_TickCount - t0 < 1500 {
+        Sleep 150
+        if !PictureSmall()
+            return true
+    }
+    if !wait && A_TickCount - lastFix < 15000
+        return false
+    AddLog("Roblox's picture stayed small in the big window, so clicks would miss. Redrawing it")
+    lastFix := A_TickCount
+    if PictureRedraw() {
+        AddLog("The picture fills the window again")
+        return true
+    }
+    if !wait
+        return false
+    AddLog("It's still small. Waiting for it, trying again every 15 s (is the screen off or the PC locked?)")
+    SaveDebugShot("picture_small")
+    try SendWebhook("Roblox's picture is stuck", "It stays small in the big window, so the macro waits. Check that the screen is on and the PC isn't locked.", 0xF59E0B)
+    loop {
+        Step("waiting for Roblox's picture to fill the window")
+        Wait(15000)
+        if !PictureSmall() || PictureRedraw() {
+            AddLog("The picture fills the window again, going on")
+            Stale()
+            return true
+        }
+    }
+}
+
 WindowOk() {
     if !WinExist(RBX)
         return false
@@ -10051,7 +10192,7 @@ Tolerance() {
     return (i >= 1 && i <= 3) ? tols[i] : 0.05
 }
 
-FT(&X := "", &Y := "", x1 := 0, y1 := 0, x2 := 0, y2 := 0, err1 := 0, err0 := 0, text := "", strict := false) {
+FT(&X := "", &Y := "", x1 := 0, y1 := 0, x2 := 0, y2 := 0, err1 := 0, err0 := 0, text := "", strict := false, all := 0) {
     dx := 0, dy := 0, shot := 1
     try {
         if WinExist(RBX) {
@@ -10062,7 +10203,7 @@ FT(&X := "", &Y := "", x1 := 0, y1 := 0, x2 := 0, y2 := 0, err1 := 0, err0 := 0,
     }
     tol := strict ? 0.0001 : Max(Tolerance(), 0.0001)
     e1 := strict ? 0.0001 : Max(err1, tol), e0 := strict ? 0.0001 : Max(err0, tol)
-    ok := FindText(&X, &Y, x1 + dx, y1 + dy, x2 + dx, y2 + dy, e1, e0, text, shot, 0)
+    ok := FindText(&X, &Y, x1 + dx, y1 + dy, x2 + dx, y2 + dy, e1, e0, text, shot, all)
     if ok && IsNumber(X) && IsNumber(Y)
         X -= dx, Y -= dy
     return ok

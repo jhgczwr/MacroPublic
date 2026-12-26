@@ -141,6 +141,8 @@ MultiGo(n) {
         multiSwapping := false
     if !WindowOk()
         FixWindow()
+    if running
+        PictureCheck(false)
     Stale()
     return true
 }

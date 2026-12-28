@@ -462,8 +462,6 @@ body.nm-survival .stats { display: none !important; }
 #modal .dialog h3 { font: 600 17px var(--txt); margin-bottom: 2px; }
 #modal .list { gap: 2px; }
 #modal .toggle { padding: 4px 2px; }
-#modal .ask-hide { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; }
-#modal .ask-hide input { width: 16px; height: 16px; margin: 0; accent-color: var(--acc); cursor: pointer; }
 #modal textarea { width: 100%; height: 90px; resize: none; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--paper); color: var(--cloud); font: 13px/1.5 "JetBrains Mono", monospace; user-select: text; }
 #modal textarea:focus { outline: none; border-color: var(--acc); }
@@ -1368,3 +1366,64 @@ body:has(#p-build.on) #toasts { top: 40px; bottom: auto; }
 .bf .chip { height: 30px; }
 .bo-fields #bUp { flex: none; width: 100%; }
 .bo-fields #bAdd { height: 32px; }
+#token { position: fixed; left: calc(803px + var(--strip)); top: 32px; width: 620px; height: 608px; z-index: 95; display: grid; place-items: center; background: var(--paper); transition: opacity .2s; }
+#token.out { opacity: 0; pointer-events: none; }
+.tk-card { width: 400px; padding: 0 28px 14px; display: flex; flex-direction: column; align-items: stretch; text-align: center; background: var(--paper); border: calc(3px * var(--lw)) solid var(--cloud); border-radius: var(--r); overflow: hidden; }
+.tk-art { display: block; flex: none; width: calc(100% + 56px); height: 217px; margin: 0 -28px; background: #fff; border-bottom: 3px solid #0c0c0f; }
+.tk-card h2 { position: relative; z-index: 2; align-self: center; margin-top: -19px; padding: 6px 26px 9px; background: #0c0c0f; color: #fff; font: var(--bw) 23px var(--big); transform: skewX(-9deg) rotate(-1.5deg); clip-path: polygon(0 14%, 3% 4%, 18% 9%, 40% 0, 62% 6%, 84% 1%, 97% 8%, 100% 0, 98% 46%, 100% 88%, 90% 96%, 70% 91%, 48% 100%, 26% 93%, 8% 100%, 1% 90%, 3% 52%); }
+.tk-card p { margin-top: 8px; color: var(--mist); }
+.tk-card #tokenBox { width: 100%; height: 42px; margin-top: 10px; padding: 0 12px; text-align: center; font-size: 16px; font-weight: 700; }
+.tk-card #tokenBox::placeholder { font-weight: 500; }
+#token.bad #tokenBox { border-color: var(--bad); }
+.tk-card .tk-msg { min-height: 20px; margin: 6px 0; font-size: 13px; font-weight: 700; }
+#token.bad .tk-msg { color: var(--bad); }
+.tk-card .btn { height: 38px; justify-content: center; }
+.tk-or { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; color: var(--mist); font-size: 13px; }
+.tk-or::before, .tk-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.tk-link { margin-top: 8px; color: var(--mist); font-size: 12.5px; user-select: text; }
+.tk-on-ask, .tk-on-type, .tk-on-busy, .tk-on-bad, .tk-on-ok { opacity: 0; }
+#token[data-s="ask"] .tk-on-ask, #token[data-s="type"] .tk-on-type, #token[data-s="busy"] .tk-on-busy, #token[data-s="bad"] .tk-on-bad, #token[data-s="ok"] .tk-on-ok { opacity: 1; }
+#token[data-s="ok"] .tk-hid-ok { opacity: 0; }
+#token[data-s="busy"] .tk-wo { filter: drop-shadow(1.5px 0 #fff) drop-shadow(-1.5px 0 #fff) drop-shadow(0 1.5px #fff) drop-shadow(0 -1.5px #fff); }
+.tk-hitm { transform: scale(0); }
+.tk-dsh { transition: transform .15s !important; }
+#token[data-s="busy"] .tk-dsh { transform: translateX(-12px); }
+#token .tk-bo0 { animation: tkBoil .36s steps(1) infinite !important; }
+#token .tk-bo1 { animation: tkBoil .36s -.18s steps(1) infinite !important; }
+#token .tk-leaf { animation: tkLeaf 2.4s ease-in-out infinite !important; }
+#token .tk-tail { animation: tkTail .5s ease-in-out infinite alternate !important; }
+#token .tk-spd { animation: tkSpd .2s steps(1) infinite !important; }
+#token .tk-mb { animation: tkBreath 2.4s ease-in-out infinite !important; }
+#token .tk-lkm { animation: tkBreath 1.8s ease-in-out infinite !important; }
+#token .tk-pop { animation: tkPop .7s steps(1) infinite !important; }
+#token .tk-rum { animation: tkRum .16s steps(1) infinite !important; }
+#token[data-s="busy"] .tk-mb, #token[data-s="busy"] .tk-lkm { animation: tkShake .12s steps(1) infinite !important; }
+#token[data-s="bad"] .tk-mb { animation: tkNo .5s 2 !important; }
+#token[data-s="bad"] .tk-lkm { animation: tkNo .3s 2 !important; }
+#token[data-s="bad"] .tk-dsh { animation: tkBack .4s cubic-bezier(.1, .8, .3, 1) both !important; }
+#token[data-s="bad"] .tk-pop, #token[data-s="ok"] .tk-pop { animation: tkSlam .45s cubic-bezier(.2, 1.6, .4, 1) both, tkPop .7s .45s steps(1) infinite !important; }
+#token[data-s="bad"] .tk-hitm { animation: tkHit .4s .14s cubic-bezier(.2, 1.7, .4, 1) both, tkHitw .3s .54s steps(2) infinite !important; }
+#token[data-s="bad"] #tokenBox { animation: tkBox .4s !important; }
+#token[data-s="ok"] .tk-mb { animation: tkShake .14s steps(1) infinite !important; }
+#token[data-s="ok"] .tk-dsh { animation: tkDash .22s cubic-bezier(.8, 0, .2, 1) both !important; }
+#token[data-s="ok"] .tk-ha { animation: tkHalfA .7s .35s cubic-bezier(.3, .6, .4, 1) both !important; }
+#token[data-s="ok"] .tk-hb { animation: tkHalfB .7s .35s cubic-bezier(.3, .6, .4, 1) both !important; }
+#token[data-s="ok"] .tk-cut { animation: tkCut .55s .06s both !important; }
+@keyframes tkBoil { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes tkLeaf { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg); } }
+@keyframes tkTail { from { transform: rotate(-8deg); } to { transform: rotate(9deg); } }
+@keyframes tkSpd { 0% { transform: none; } 33% { transform: rotate(7deg); } 66% { transform: rotate(-5deg); } }
+@keyframes tkBreath { 0%, 100% { transform: none; } 50% { transform: scale(1.025, .965); } }
+@keyframes tkPop { 0% { transform: rotate(-1.2deg); } 33% { transform: rotate(1deg) scale(1.03); } 66% { transform: none; } }
+@keyframes tkRum { 0% { transform: translate(2px, -1px); } 33% { transform: translate(-2px, 2px); } 66% { transform: translate(1px, 2px); } }
+@keyframes tkShake { 0% { transform: translate(1.5px, -1px); } 33% { transform: translate(-1.5px, 1px); } 66% { transform: translate(0, 1.5px); } }
+@keyframes tkNo { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-9px) rotate(-4deg); } 40%, 80% { transform: translateX(9px) rotate(4deg); } }
+@keyframes tkBox { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@keyframes tkBack { 0% { transform: none; } 40% { transform: translate(-34px, -16px) rotate(-14deg); } 100% { transform: translate(-22px, 0) rotate(-5deg); } }
+@keyframes tkSlam { 0% { transform: scale(2.2); opacity: 0; } 40% { opacity: 1; } 100% { transform: none; } }
+@keyframes tkHit { from { transform: scale(0) rotate(-30deg); } to { transform: none; } }
+@keyframes tkHitw { from { transform: none; } to { transform: scale(1.04) rotate(3deg); } }
+@keyframes tkDash { from { transform: translateX(-14px); } to { transform: translate(104px, -8px) rotate(9deg); } }
+@keyframes tkHalfA { to { transform: translate(-26px, -30px) rotate(-5deg); } }
+@keyframes tkHalfB { to { transform: translate(24px, 34px) rotate(5deg); } }
+@keyframes tkCut { 0% { transform: scale(0); } 30%, 60% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }

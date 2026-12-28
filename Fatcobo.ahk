@@ -22,6 +22,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\PauseCard.ahk
 #Include %A_ScriptDir%\Lib\ChestRead.ahk
 #Include %A_ScriptDir%\Lib\AutoUpdate.ahk
+#Include %A_ScriptDir%\Lib\Token.ahk
 
 global APP_VER := AppVersion()
 
@@ -98,6 +99,8 @@ SetTimer SplashGiveUp, -20000
 SplashDiag("AutoUpdate start")
 AutoUpdate("jhgczwr/MacroPublic", "version.txt")
 SplashDiag("AutoUpdate end")
+TokenBoot()
+SplashDiag("token: " tokenState)
 global bootChecked := true
 SplashEndIfReady()
 
@@ -569,6 +572,8 @@ HandleMessage(msg) {
         return
     if !(m is Map)
         return
+    if !TokenAllowed(m.Get("cmd", ""))
+        return
     mp := m.Get("map", "")
     if multiRunning && multiAlts.Count && (m.Get("cmd", "") = "order" || m.Get("cmd", "") = "set" && m.Get("key", "") = "mode") {
         Notify("Stop the macro first: it's farming with several accounts", "bad")
@@ -679,6 +684,7 @@ HandleMessage(msg) {
         case "multiOrder": SetTimer(MultiReorder.Bind(m.Get("ids", 0)), -1)
         case "multiTeam": MultiPickSet(m.Get("n", 0), m.Get("i", 0))
         case "openFolder": Run A_ScriptDir
+        case "tokenTry": SetTimer(TokenTry.Bind(SubStr(String(m.Get("text", "")), 1, 100)), -1)
         case "discord": Run "https://discord.gg/rMU5AGkJhR"
         case "openLog": FileExist(logFile) ? Run(logFile) : Notify("No log yet")
         case "shot": SaveShot()
@@ -719,7 +725,7 @@ UiState() {
     for k in ["route", "curseRank", "denyShrine", "slots", "build", "shopRank", "shopOff", "order"]
         c[k] := cfg[k]
     c["foolCards"] := cfg.Has("foolCards") ? cfg["foolCards"] : FOOL_CARDS()
-    return Map("version", APP_VER, "maps", MapNames(), "patterns", PATTERNS,
+    return Map("version", APP_VER, "token", tokenState, "maps", MapNames(), "patterns", PATTERNS,
         "roomKeys", ROOM_KEYS, "roomNames", ROOM_NAMES, "curses", CURSES, "speeds", SPEEDS,
         "upNames", UP_NAMES, "upValues", UP_VALUES, "hasRoblox", WinExist(RBX) ? 1 : 0, "maxCount", MaxCount(),
         "run", runState, "stats", StatsMap(), "loot", LootList(), "remnantsAll", AllTimeRemnants(), "pearls", PearlsMap(), "nmLoot", NmLootMap(), "logs", logBuf, "cfg", c,
@@ -1016,7 +1022,7 @@ GridBgUrl() => FileExist(A_ScriptDir "\Settings\grid_bg.png") ? "https://" WV_HO
 
 StartMacro(*) {
     global running, paused, chestLoot, dungeonLoot, defeatStreak
-    if running || manualRun
+    if running || manualRun || !TokenOk()
         return
     if !WinExist(RBX) {
         Notify("Open Roblox first")
@@ -1886,7 +1892,7 @@ DefaultConfig() {
         "avoid", Map("Flying", 1, "Wind", 0, "Money", 1, "Health", 1, "Exploding", 0, "Shielding", 1, "Regen", 1),
         "curseRank", ["Flying", "Money", "Health", "Shielding", "Regen", "Wind", "Exploding"], "skipWorst", 5,
         "denyShrine", Map("Burst", 0, "Armor", 0, "Chaos", 0, "Vamparism", 0, "Frenzy", 0, "Eruption", 0, "Vitality", 0),
-        "dmgType", "Both", "shopRank", SHOP_ITEMS(), "shopOff", Map(), "lookAhead", 0, "lookAheadExp", 0, "lookAheadIgnore", "Hoard,Shop,Boss", "roomShot", 0, "shopShot", 0, "discordHide", 0,
+        "dmgType", "Both", "shopRank", SHOP_ITEMS(), "shopOff", Map(), "lookAhead", 0, "lookAheadExp", 0, "lookAheadIgnore", "Hoard,Shop,Boss", "roomShot", 0, "shopShot", 0,
         "shopMinCoins", 0, "hoardMaxCoins", 0,
         "usePanel", 0,
         "slots", [
@@ -2064,7 +2070,7 @@ class IniDoc {
 ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "foolNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
     "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "multiFrames", "multiApart", "multiTeams", "multiOrder", "multiLabels", "multiFarm", "multiLeech", "multiView", "multiAreas", "multiSpots", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
     "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
-    "dmgType", "shopMinCoins", "hoardMaxCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot", "discordHide"]
+    "dmgType", "shopMinCoins", "hoardMaxCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot"]
 
 FOOL_CARDS() => ["health3", "speed3", "randomcurse2", "resistant3", "regen3", "shield3", "explosive3", "health2", "regen2", "shield2", "speed2", "explosive2", "plated2",
     "randomcurse1", "resistant2", "boss", "health1", "regen1", "shield1", "speed1", "explosive1", "plated1", "resistant1",

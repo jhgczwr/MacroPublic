@@ -1774,17 +1774,62 @@ function modal(title, bodyHtml, okText, onOk, cancelText = "Cancel", onCancel = 
   $('[data-x="ok"]', m).focus();
 }
 
-let discordAsked = false;
-function askDiscord() {
-  if (discordAsked || +S.cfg.discordHide) return;
-  if (document.getElementById("splash")) return setTimeout(askDiscord, 200);
-  if (document.getElementById("modal")) return;
-  discordAsked = true;
-  modal("Join our Discord", `<p class="sub">Get help, news and updates for the macro.</p>
-    <label class="ask-hide"><input type="checkbox" id="discordHide">Don't ask again</label>`,
-    "Join Discord", () => send("discord"), "Not now");
-  $("#discordHide").onchange = (e) => setVal("discordHide", e.target.checked ? 1 : 0);
-  document.activeElement?.blur();
+const TOKEN_MSG = {
+  ask: "", check: "Checking...", busy: "Checking...",
+  wrong: "That token isn't right. Check for typos, or get the newest one in the Discord",
+  changed: "The token was changed. Get the new one in the Discord",
+  offline: "Couldn't check the token. Check your internet and try again",
+};
+let tokenT = 0, tokenAt = 0;
+function renderToken(state) {
+  S.token = state;
+  clearTimeout(tokenT);
+  let el = document.getElementById("token");
+  const tried = el && el.dataset.tried, left = tokenAt + 900 - Date.now();
+  if (state === "busy") tokenAt = Date.now();
+  else if (tried && left > 0) { tokenT = setTimeout(() => renderToken(S.token), left); return; }
+  const locked = state !== "ok", main = document.querySelector("main");
+  if (main) main.inert = locked;
+  if (!locked) {
+    const end = () => { el.classList.add("out"); setTimeout(() => el.remove(), 250); if (tried) toast("Token accepted. Have fun!", "good"); };
+    if (tried) {
+      el.dataset.s = "ok";
+      el.classList.remove("bad");
+      $("#tokenMsg").textContent = "Unlocked!";
+      tokenT = setTimeout(end, 1700);
+    } else if (el) end();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "token";
+    el.innerHTML = `<form class="tk-card" autocomplete="off">
+      ${window.TOKEN_ART || ""}
+      <h2>Enter your token</h2>
+      <p>You need a token to use the macro. Join our Discord to get it.</p>
+      <input type="text" id="tokenBox" maxlength="60" spellcheck="false" autocomplete="off" placeholder="Paste your token here" aria-label="Token" aria-describedby="tokenMsg">
+      <p class="tk-msg" id="tokenMsg" role="status"></p>
+      <button type="submit" class="btn acc" id="tokenGo">Unlock</button>
+      <div class="tk-or"><span>No token yet?</span></div>
+      <button type="button" class="btn" data-cmd="discord">${icon("link")}Join Discord</button>
+      <small class="tk-link">discord.gg/rMU5AGkJhR</small></form>`;
+    document.body.appendChild(el);
+    $("form", el).onsubmit = (e) => {
+      e.preventDefault();
+      const text = $("#tokenBox").value.trim();
+      if (!text) { $("#tokenMsg").textContent = "Type or paste your token first"; $("#tokenBox").focus(); return; }
+      el.dataset.tried = 1;
+      renderToken("busy");
+      send("tokenTry", { text });
+    };
+    $("#tokenBox").oninput = () => { el.classList.remove("bad"); el.dataset.s = $("#tokenBox").value.trim() ? "type" : "ask"; $("#tokenMsg").textContent = ""; };
+  }
+  const busy = state === "busy" || state === "check";
+  $("#tokenMsg").textContent = TOKEN_MSG[state] || "";
+  $("#tokenBox").disabled = $("#tokenGo").disabled = busy;
+  el.classList.toggle("bad", !busy && state !== "ask");
+  el.dataset.s = state === "check" ? "ask" : state === "ask" || state === "busy" ? state : "bad";
+  if (!busy) $("#tokenBox").focus();
 }
 
 $("#bCopy").onclick = () => {
@@ -1925,8 +1970,9 @@ window.ui = {
     ui.pearls(S.pearls);
     ui.nmLoot(S.nmLoot);
     setRun(S.run || "idle");
-    askDiscord();
+    if (S.token && S.token !== "ok") renderToken(S.token);
   },
+  token(state) { if (S) renderToken(state); },
   log(time, msg) { logLine(time, msg); },
   timers(list) { heroTimers = (list || []).map(([name, left, gap, n]) => ({ name, due: Date.now() + Math.max(0, +left || 0), gap: +gap || 0, n: +n || 0 })); renderHeroTimers(); },
   result(r) { komaResult(r); },

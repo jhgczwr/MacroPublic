@@ -832,13 +832,15 @@ const SHOP_MAGIC = ["Archmage's Hat", "Magic Tome", "Mage Coat"], SHOP_PHYSICAL 
 const DMG = ["Magic", "Physical", "Both"];
 function renderShop() {
   const list = S.cfg.shopRank || [], off = S.cfg.shopOff || (S.cfg.shopOff = {}), dmg = S.cfg.dmgType || "Both";
-  const minBox = $("#shopMin");
-  if (document.activeElement !== minBox) minBox.value = Math.max(0, +S.cfg.shopMinCoins || 0);
-  minBox.onchange = () => {
-    const v = Math.max(0, Math.min(99999, Math.round(+minBox.value || 0)));
-    minBox.value = v;
-    if (v !== +S.cfg.shopMinCoins) setVal("shopMinCoins", v);
-  };
+  [["#shopMin", "shopMinCoins"], ["#hoardMax", "hoardMaxCoins"]].forEach(([id, key]) => {
+    const box = $(id);
+    if (document.activeElement !== box) box.value = Math.max(0, +S.cfg[key] || 0);
+    box.onchange = () => {
+      const v = Math.max(0, Math.min(99999, Math.round(+box.value || 0)));
+      box.value = v;
+      if (v !== (+S.cfg[key] || 0)) setVal(key, v);
+    };
+  });
   seg($("#segDmg"), DMG, Math.max(0, DMG.indexOf(dmg)), (i) => { S.cfg.dmgType = DMG[i]; send("set", { key: "dmgType", value: DMG[i] }); renderShop(); });
   const wrongType = (n) => (dmg === "Magic" && SHOP_PHYSICAL.includes(n)) || (dmg === "Physical" && SHOP_MAGIC.includes(n));
   const el = $("#shopList");
@@ -1682,7 +1684,7 @@ function komaDraw() {
   const left = komaUntil - Date.now();
   clearTimeout(komaT);
   if (left > 0) komaT = setTimeout(komaDraw, left + 20);
-  document.body.dataset.koma = left > 0 ? komaEnd : on ? komaNow : 5;
+  document.body.dataset.koma = run === "paused" ? 16 : left > 0 ? komaEnd : on ? komaNow : 5;
 }
 
 function logLine(time, msg) {

@@ -859,6 +859,7 @@ ChooseRoom(rooms) {
     CloseUnitPanel()
     if WaitFor(() => SpecialScreen(), 1200)
         return
+    ClosePickerCard()
     Stale()
     again := ScanRooms()
     if !again.Length {
@@ -917,6 +918,7 @@ OpenRoom(r) {
     Wait(400)
     if WaitDet("Enter", 1500)
         return true
+    ClosePickerCard()
     AddLog("Room " r.i ": its panel didn't open, clicking it again")
     Clk(r.a.cx, r.a.cy)
     Wait(400)
@@ -992,7 +994,7 @@ RoomOrder(rooms) {
     }
     n := route.Length
     picks := []
-    shopOk := ShopCoinsOk()
+    RoomCoinsOk(&shopOk, &hoardOk)
     for r in rooms {
         if r.kind = "Unavailable"
             continue
@@ -1020,7 +1022,7 @@ RoomOrder(rooms) {
     }
     for pk in picks
         for thing in pk.has
-            pk.score += ThingValue(thing, shopOk)
+            pk.score += ThingValue(thing, shopOk, hoardOk)
     others := 0
     for pk in picks
         others += !(lostRooms.Has(pk.r.i) && lostRooms[pk.r.i] >= 2)
@@ -1050,7 +1052,7 @@ RoomOrder(rooms) {
             pk.score := -99, pk.skip := true
     }
     if LookAheadOn()
-        LookAhead(picks, rooms, shopOk)
+        LookAhead(picks, rooms, shopOk, hoardOk)
     if expMode {
         found := false
         for pk in picks
@@ -1059,7 +1061,7 @@ RoomOrder(rooms) {
             AddLog("Experimental look-ahead: no " ExpKindsLabel() " seen, taking the room that leads to the most rooms")
             for pk in picks
                 if !pk.HasOwnProp("skip")
-                    pk.score += 1 + RoomAhead(pk), pk.tie := RoomWorth(pk, shopOk)
+                    pk.score += 1 + RoomAhead(pk), pk.tie := RoomWorth(pk, shopOk, hoardOk)
         }
     }
     sum := ""
@@ -1129,14 +1131,14 @@ ExpKindsLabel() {
 
 RoomAhead(p) => p.HasOwnProp("ahead") ? p.ahead : 0
 
-RoomWorth(p, shopOk := true) {
+RoomWorth(p, shopOk := true, hoardOk := true) {
     v := 0
     for t in p.all
-        v += BaseValue(t, shopOk)
+        v += BaseValue(t, shopOk, hoardOk)
     return v + (p.HasOwnProp("nextWorth") ? Max(p.nextWorth, 0) : 0)
 }
 
-LookAhead(picks, rooms, shopOk := true) {
+LookAhead(picks, rooms, shopOk := true, hoardOk := true) {
     boxes := NextBoxes()
     if !boxes.Length
         return
@@ -1145,7 +1147,7 @@ LookAhead(picks, rooms, shopOk := true) {
         for r in rooms
             if Abs(r.a.cx - bx.cx) < near
                 near := Abs(r.a.cx - bx.cx), bx.room := r.i
-        bx.value := NextValue(bx, false, shopOk), bx.worth := NextValue(bx, true, shopOk)
+        bx.value := NextValue(bx, false, shopOk, hoardOk), bx.worth := NextValue(bx, true, shopOk, hoardOk)
     }
     for pk in picks {
         best := 0, label := "", spare := 0, ahead := 0, worth := 0, labelWorth := 0
@@ -1164,14 +1166,14 @@ LookAhead(picks, rooms, shopOk := true) {
     }
 }
 
-NextValue(bx, base := false, shopOk := true) {
+NextValue(bx, base := false, shopOk := true, hoardOk := true) {
     if bx.bg = "red"
         return base ? BaseValue("Boss") : ThingValue("Boss")
     if bx.bg = "purple" && cfg["skipWorst"] > 0
         return 0
     v := 0
     for t in bx.has
-        v += base ? BaseValue(t, shopOk) : ThingValue(t, shopOk)
+        v += base ? BaseValue(t, shopOk, hoardOk) : ThingValue(t, shopOk, hoardOk)
     return v
 }
 
@@ -1357,29 +1359,39 @@ CursedRare(pk) {
     pk.has.Push("Rare_Chest"), pk.score += ThingValue("Rare_Chest")
 }
 
-ThingValue(kind, shopOk := true) {
+ThingValue(kind, shopOk := true, hoardOk := true) {
     if LookAheadExpOn() {
-        if kind = "Shop" && !shopOk
+        if kind = "Shop" && !shopOk || kind = "Hoard" && !hoardOk
             return 0
         list := ExpKinds(), i := IndexOf(list, kind)
         v := i ? list.Length + 1 - i : 0
         return kind = "Rare_Chest" ? v * 2 : v
     }
-    return BaseValue(kind, shopOk)
+    return BaseValue(kind, shopOk, hoardOk)
 }
 
-ShopCoinsOk() {
+RoomCoinsOk(&shopOk, &hoardOk) {
+    shopOk := true, hoardOk := true
     need := cfg.Has("shopMinCoins") ? cfg["shopMinCoins"] : 0
-    if need <= 0
-        return true
+    most := cfg.Has("hoardMaxCoins") ? cfg["hoardMaxCoins"] : 0
+    if need <= 0 && most <= 0
+        return
     have := ReadDungeonCoins(&how)
     if have < 0 {
-        AddLog("Coins: couldn't read them, a shop counts as usual")
+        AddLog("Coins: couldn't read them, " (need <= 0 ? "a hoard counts" : most <= 0 ? "a shop counts" : "shops and hoards count") " as usual")
         SaveDebugShot("coins_unread")
-        return true
+        return
     }
-    AddLog("Coins: " have " (" how ", " (have >= need ? "a shop counts, you need " need ")" : "a shop waits until you have " need ")"))
-    return have >= need
+    said := ""
+    if need > 0 {
+        shopOk := have >= need
+        said := shopOk ? "a shop counts, you need " need : "a shop waits until you have " need
+    }
+    if most > 0 {
+        hoardOk := have < most
+        said .= (said = "" ? "" : "; ") (hoardOk ? "a hoard counts, you have less than " most : "a hoard is ignored, you don't have less than " most)
+    }
+    AddLog("Coins: " have " (" how ", " said ")")
 }
 
 ReadDungeonCoins(&how := "") {
@@ -1591,10 +1603,10 @@ CoinNumber(txt) {
     return RegExMatch(txt, "\d+", &m) && StrLen(m[0]) <= 5 ? Integer(m[0]) : -1
 }
 
-BaseValue(kind, shopOk := true) {
+BaseValue(kind, shopOk := true, hoardOk := true) {
     if kind = "Curse"
         return -8
-    if kind = "Shop" && !shopOk
+    if kind = "Shop" && !shopOk || kind = "Hoard" && !hoardOk
         return 0
     i := IndexOf(cfg["route"], kind)
     v := i ? cfg["route"].Length + 1 - i : 0
@@ -4167,6 +4179,78 @@ CamStepZoomIn() {
         Sleep 30
     }
     Wait(150)
+}
+
+PickerCardFind(&cx, &cy) {
+    try {
+        WinGetClientPos &ox, &oy, , , RBX
+        Fresh()
+        scr := FindText()
+        for a in [[700, 60, 792, 520], [200, 60, 698, 112]] {
+            reds := Map(), x := a[1]
+            while x <= a[3] {
+                y := a[2]
+                while y <= a[4] {
+                    c := scr.GetColor(ox + x, oy + y, 0) & 0xFFFFFF
+                    r := (c >> 16) & 0xFF
+                    if r > 170 && r > ((c >> 8) & 0xFF) + 90 && r > (c & 0xFF) + 90
+                        reds[x * 1000 + y] := true
+                    y += 2
+                }
+                x += 2
+            }
+            while reds.Count {
+                for k in reds {
+                    todo := [k]
+                    break
+                }
+                reds.Delete(todo[1])
+                n := 0, x1 := 9999, x2 := 0, y1 := 9999, y2 := 0
+                while todo.Length {
+                    k := todo.Pop(), x := k // 1000, y := Mod(k, 1000), n += 1
+                    x1 := Min(x1, x), x2 := Max(x2, x), y1 := Min(y1, y), y2 := Max(y2, y)
+                    for d in [-2000, 2000, -2, 2, -2002, -1998, 1998, 2002]
+                        if reds.Has(k + d)
+                            reds.Delete(k + d), todo.Push(k + d)
+                }
+                w := x2 - x1, h := y2 - y1
+                if w < 23 || w > 42 || h < 18 || h > 36 || n * 4 < w * h * 0.35
+                    continue
+                mx := (x1 + x2) // 2, my := (y1 + y2) // 2, white := 0, x := mx - 8
+                while x <= mx + 8 {
+                    y := my - 8
+                    while y <= my + 8 {
+                        c := scr.GetColor(ox + x, oy + y, 0) & 0xFFFFFF
+                        white += Min((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) > 140
+                        y += 2
+                    }
+                    x += 2
+                }
+                if white >= 10 {
+                    cx := mx, cy := my
+                    return true
+                }
+            }
+        }
+    }
+    return false
+}
+
+ClosePickerCard() {
+    closed := 0
+    loop 3 {
+        Stale()
+        if !PickerCardFind(&cx, &cy)
+            break
+        Step("closing the player menu behind the room picker")
+        AddLog("A player menu is open behind the room picker, closing it (X at " cx ", " cy ")")
+        Clk(cx, cy)
+        Wait(400)
+        closed += 1
+    }
+    if closed = 3 && (Stale(), PickerCardFind(&cx, &cy))
+        AddLog("The player menu behind the room picker didn't close")
+    return closed
 }
 
 CamStepClick() {
@@ -10297,8 +10381,11 @@ Chk() {
     if paused && running {
         ReleaseKeys()
         Step("paused  (F4 to carry on)")
+        PauseCardShow()
         while paused && running
             Sleep 100
+        if PauseCardClose()
+            Sleep 50
         if !running
             throw MacroStop("stopped")
         Stale()

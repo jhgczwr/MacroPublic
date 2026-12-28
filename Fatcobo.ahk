@@ -19,6 +19,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\MultiAcc.ahk
 #Include %A_ScriptDir%\Lib\MultiFarm.ahk
 #Include %A_ScriptDir%\Lib\DebugRec.ahk
+#Include %A_ScriptDir%\Lib\PauseCard.ahk
 #Include %A_ScriptDir%\Lib\ChestRead.ahk
 #Include %A_ScriptDir%\Lib\AutoUpdate.ahk
 
@@ -740,7 +741,7 @@ SetCfg(key, value) {
         return
     if key = "dmgType" && !IndexOf(["Magic", "Physical", "Both"], value)
         return
-    if key = "shopMinCoins"
+    if key = "shopMinCoins" || key = "hoardMaxCoins"
         value := ClampInt(value, 0, 99999, 0)
     if key = "placeBox"
         value := PlaceBoxText(value)
@@ -856,6 +857,7 @@ SetBuild(steps) {
 }
 
 DragWindow() {
+    PauseCardClose()
     CoordMode "Mouse", "Screen"
     MouseGetPos &mx0, &my0
     MG.GetPos(&gx, &gy)
@@ -1885,7 +1887,7 @@ DefaultConfig() {
         "curseRank", ["Flying", "Money", "Health", "Shielding", "Regen", "Wind", "Exploding"], "skipWorst", 5,
         "denyShrine", Map("Burst", 0, "Armor", 0, "Chaos", 0, "Vamparism", 0, "Frenzy", 0, "Eruption", 0, "Vitality", 0),
         "dmgType", "Both", "shopRank", SHOP_ITEMS(), "shopOff", Map(), "lookAhead", 0, "lookAheadExp", 0, "lookAheadIgnore", "Hoard,Shop,Boss", "roomShot", 0, "shopShot", 0, "discordHide", 0,
-        "shopMinCoins", 0,
+        "shopMinCoins", 0, "hoardMaxCoins", 0,
         "usePanel", 0,
         "slots", [
             {on: 1, count: 2, prio: 3, up: 0, limit: 0, hill: 0, farm: 0},
@@ -2062,7 +2064,7 @@ class IniDoc {
 ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "foolNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
     "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "multiFrames", "multiApart", "multiTeams", "multiOrder", "multiLabels", "multiFarm", "multiLeech", "multiView", "multiAreas", "multiSpots", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
     "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
-    "dmgType", "shopMinCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot", "discordHide"]
+    "dmgType", "shopMinCoins", "hoardMaxCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot", "discordHide"]
 
 FOOL_CARDS() => ["health3", "speed3", "randomcurse2", "resistant3", "regen3", "shield3", "explosive3", "health2", "regen2", "shield2", "speed2", "explosive2", "plated2",
     "randomcurse1", "resistant2", "boss", "health1", "regen1", "shield1", "speed1", "explosive1", "plated1", "resistant1",

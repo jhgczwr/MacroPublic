@@ -1178,6 +1178,12 @@ html.strip #koma { display: block; position: fixed; left: 0; top: 31px; width: 2
 #koma .e-real { animation: kdER 3.2s infinite !important; }
 #koma .e-ring { animation: kdEI 3.2s infinite !important; }
 #koma .e-eye { animation: kdEE 3.2s infinite var(--d,0s) !important; }
+#koma .z-word { animation: kzWord 4s ease-in-out infinite !important; }
+#koma .z-look { animation: kzLook 4s ease-in-out infinite !important; }
+#koma .z-rock { animation: kzRock 4s ease-in-out infinite !important; }
+#koma .z-sea { animation: kzSea 4s linear infinite !important; }
+#koma .z-nib { animation: kzNib 4s ease-in-out infinite !important; }
+#koma .z-swim { animation: kzSwim 4s linear infinite !important; }
 #koma .ki { animation-delay: var(--d, 0s) !important; }
 @keyframes kCring { 0%, 45%, 66%, 100% { transform: scale(1); } 50% { transform: scale(1.1, .92); } 57% { transform: scale(.97, 1.03); } }
 @keyframes kCimp { 0%, 45% { transform: scale(.6); opacity: 0; } 48% { transform: scale(.95); opacity: 1; } 58% { transform: scale(1.15); opacity: 1; } 70%, 100% { transform: scale(1.2); opacity: 0; } }
@@ -1234,6 +1240,12 @@ html.strip #koma { display: block; position: fixed; left: 0; top: 31px; width: 2
 @keyframes kdER { 0% { transform: none; } 8% { transform: scale(1.06,.9); } 18% { transform: translateY(-20px); } 28% { transform: scale(1.04,.95); } 34%,100% { transform: none; } }
 @keyframes kdEI { 0%,17% { opacity: 0; transform: scale(.8); } 21% { opacity: 1; transform: none; } 36%,100% { opacity: 0; transform: scale(1.15); } }
 @keyframes kdEE { 0%,44%,52%,100% { transform: none; } 48% { transform: scaleY(.1); } 70% { transform: translate(6px,5px); } }
+@keyframes kzWord { 0%, 100% { transform: rotate(-.8deg); } 50% { transform: translateY(4px) rotate(.8deg); } }
+@keyframes kzLook { 0%, 50%, 100% { transform: none; } 25%, 75% { transform: scale(1.025, .965); } }
+@keyframes kzRock { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: translateY(4px) rotate(1.6deg); } }
+@keyframes kzSea { to { transform: translateX(-68px); } }
+@keyframes kzNib { 0%, 100% { transform: translateX(-110px); } 30%, 38%, 46% { transform: translateX(6px); } 34%, 42% { transform: translateX(12px); } 60% { transform: translateX(-6px); } }
+@keyframes kzSwim { from { transform: translate(260px, 40px) scaleX(-1); } to { transform: translate(-120px, 36px) scaleX(-1); } }
 @keyframes kBig { from { transform: translateY(8px); } to { transform: translateY(-10px); } }
 @keyframes kRise { 0% { transform: translateY(46px); opacity: 0; } 25%, 65% { opacity: 1; } 100% { transform: translateY(-60px); opacity: 0; } }
 @keyframes kHop { 0%, 100% { transform: scale(1.05, .95); } 45% { transform: translateY(-20px) scale(.98, 1.03); } }
@@ -1276,7 +1288,7 @@ html.strip #koma { display: block; position: fixed; left: 0; top: 31px; width: 2
 .kp { display: none; }
 body:not([data-koma]) .kp5, body[data-koma="0"] .kp0, body[data-koma="1"] .kp1, body[data-koma="2"] .kp2, body[data-koma="3"] .kp3,
 body[data-koma="4"] .kp4, body[data-koma="5"] .kp5, body[data-koma="6"] .kp6, body[data-koma="7"] .kp7, body[data-koma="8"] .kp8, body[data-koma="9"] .kp9,
-body[data-koma="10"] .kp10, body[data-koma="11"] .kp11, body[data-koma="12"] .kp12, body[data-koma="13"] .kp13, body[data-koma="14"] .kp14, body[data-koma="15"] .kp15 { display: block; }
+body[data-koma="10"] .kp10, body[data-koma="11"] .kp11, body[data-koma="12"] .kp12, body[data-koma="13"] .kp13, body[data-koma="14"] .kp14, body[data-koma="15"] .kp15, body[data-koma="16"] .kp16 { display: block; }
 #unitsTabs { flex: none; margin-right: 110px; }
 body.build-full #unitsTabs { display: none; }
 #p-build.area > :not(.units-head, #unitsTabs, #areaPane), #p-build.area #teamEdit, #p-build:not(.area) > #areaPane { display: none !important; }

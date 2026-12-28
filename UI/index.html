@@ -321,11 +321,12 @@
           <h3>Room priority</h3>
           <p class="sub">First choice at the top</p>
           <div id="route"></div>
+          <div class="row" style="margin-top:6px"><div class="lbl">Only go to a hoard under</div><label class="fld"><input type="number" id="hoardMax" min="0" max="99999" step="100" value="0" style="width:84px" title="A hoard room only counts while you have fewer dungeon coins than this. 0: always">coins</label></div>
           <div style="margin-top:6px">
             <label class="toggle" data-key="lookAhead"><span>Look one room ahead<small>Counts what each room leads to, so Hoard then Chest beats Shop then Hoard</small></span><i class="switch"></i></label>
             <label class="toggle" data-key="lookAheadExp" id="lookAheadExp" data-tip="Needs Look one room ahead on. The rooms ticked under Ignore are worth nothing when picking. Curses you avoid are still skipped"><span>Experimental: ignore some rooms<small>Goes only for the rooms you don't ignore below (in a room or the room after it). If none are seen, takes the room that leads to the most rooms (on a tie, the one worth more on your room list)</small></span><i class="switch"></i></label>
             <div class="row" id="lookIgnoreRow" style="margin:2px 0 8px;flex-wrap:wrap" data-tip="Needs Experimental on. A ticked room is worth nothing when it picks, in a room or in the room after it"><div class="lbl" style="flex:0 0 100%">Ignore<small>Ticked rooms count for nothing. The rest go in your room priority order</small></div><div class="chips" id="lookIgnore"></div></div>
-            <label class="toggle" data-key="roomShot"><span>Screenshot the rooms before picking<small>Saves a picture of the room choice to Logs\rooms each time, before it picks (the newest 300 are kept)</small></span><i class="switch"></i></label>
+            <label class="toggle" data-key="roomShot"><span>Screenshot the rooms before picking</span><i class="switch"></i></label>
             <label class="toggle" data-key="shopShot"><span>Screenshot the shop</span><i class="switch"></i></label>
             <label class="toggle" data-key="saveChests"><span>Save chests for after the boss</span><i class="switch"></i></label>
             <label class="toggle" data-key="stopAfterDefeat"><span>Stop after defeats in a row</span><i class="switch"></i></label>

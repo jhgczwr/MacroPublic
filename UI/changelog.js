@@ -1,5 +1,16 @@
 window.CHANGELOG = [
   {
+    v: "1.1.1",
+    date: "2026-12-27",
+    items: [
+      "Dungeon: new option \"Only go to a hoard under\". Hoards count while you have fewer coins than that, and are ignored once you have more. 0 means always",
+      "Dungeon: a player menu left open behind the room picker is now closed first. It blocked the click on the right room",
+      "Pausing shows a sleeping bird over the game with Resume and Stop buttons. It fades away after 1 second",
+      "Bird panel: a new picture for when the macro is paused",
+      "Removed the small text under Screenshot the rooms before picking",
+    ],
+  },
+  {
     v: "1.1.0",
     date: "2026-12-26",
     items: [

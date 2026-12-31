@@ -1,5 +1,19 @@
 window.CHANGELOG = [
   {
+    v: "1.1.6",
+    date: "2026-12-31",
+    items: [
+      "New mode: NewDungeons, for the updated dungeon. It reads the map, picks rooms, plays them, beats the floor boss and goes to the next floor. It's new, so it stops when it sees something it doesn't know",
+      "NewDungeons settings are in ModeConfig. Drag your Room priority, and choose when it uses Room Keys",
+      "NewDungeons Shop: buys from your list, first choice at the top",
+      "NewDungeons Vault and Star Room: picks the treasure that's highest on your list",
+      "NewDungeons Shrines and Cursed Rooms: choose which curses to reject or avoid",
+      "NewDungeons Treasures tab: shows what each treasure does. Make bigger shows the whole list",
+      "NewDungeons saves a picture when it sees something new, in the Logs folder on your PC. You can switch it off",
+      "After pressing Teleport to Spawn, the macro waits 2 seconds before doing anything else",
+    ],
+  },
+  {
     v: "1.1.5",
     date: "2026-12-30",
     items: [

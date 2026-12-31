@@ -31,10 +31,11 @@
   --cut: 0px;
   --rail: 46px;
   --strip: 0px;
+  --wide: 0px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: calc(1423px + var(--strip)); height: 640px; overflow: hidden; background: var(--night); }
+html, body { width: calc(1423px + var(--strip) + var(--wide)); height: 640px; overflow: hidden; background: var(--night); }
 body {
   font: 14px/1.4 var(--txt);
   color: var(--cloud);
@@ -47,7 +48,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
 #title {
-  position: fixed; left: 0; top: 0; width: calc(1423px + var(--strip)); height: 31px;
+  position: fixed; left: 0; top: 0; width: calc(1423px + var(--strip) + var(--wide)); height: 31px;
   display: flex; align-items: center; gap: 14px; padding: 0 0 0 12px;
   background: rgba(0, 0, 0, .72); backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -136,7 +137,7 @@ body.build-empty .build-note.empty-note { display: flex; }
 body.build-on .old-slots-only { display: none; }
 
 #side {
-  position: fixed; left: calc(803px + var(--strip)); top: 32px; width: 620px; height: 608px;
+  position: fixed; left: calc(803px + var(--strip)); top: 32px; width: calc(620px + var(--wide)); height: 608px;
   display: flex; flex-direction: row-reverse;
 }
 #rail {
@@ -470,7 +471,7 @@ body.nm-survival .stats { display: none !important; }
 .row.share .hint { flex: 1; }
 .row.end { justify-content: flex-end; margin-top: 14px; }
 #modal {
-  position: fixed; left: calc(803px + var(--strip)); top: 32px; width: 620px; height: 608px; z-index: 90;
+  position: fixed; left: calc(803px + var(--strip)); top: 32px; width: calc(620px + var(--wide)); height: 608px; z-index: 90;
   display: grid; place-items: center; background: rgba(0, 0, 0, .55); backdrop-filter: blur(4px);
   animation: logIn .15s ease-out;
 }
@@ -1309,18 +1310,18 @@ body.build-full #unitsTabs { display: none; }
 body:not(.dungeon-mode) .toggle[data-key="dgNoStraight"] { display: none; }
 body:not(.fool-mode) .toggle[data-key="foolNoStraight"] { display: none; }
 body.dungeon-mode #p-dash .log { min-height: 100px; flex: 1 0 100px; }
-body:is([data-mode="Infinity Castle"], [data-mode="Legend"], [data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"]) .loot.dun-only { display: none; }
+body:is([data-mode="Infinity Castle"], [data-mode="Legend"], [data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"], [data-mode="NewDungeons"]) .loot.dun-only { display: none; }
 body[data-mode="Infinity Castle"] .stat:has(#sChests) { display: none; }
-body:is([data-mode="Legend"], [data-mode="Raid"], [data-mode="Misty Tower"]) .stat:has(:is(#sRuns, #sRooms, #sChests, #sClears)) { display: none; }
+body:is([data-mode="Legend"], [data-mode="Raid"], [data-mode="Misty Tower"], [data-mode="NewDungeons"]) .stat:has(:is(#sRuns, #sRooms, #sChests, #sClears)) { display: none; }
 body[data-mode="Infinite"] .stat:has(:is(#sRate, #sRooms, #sChests)) { display: none; }
 body[data-mode="Infinite"] .now > .stats { grid-template-columns: repeat(3, 1fr); }
 body[data-mode="Legend"] .stat:has(#sHour) { display: none; }
 body[data-mode="Infinity Castle"] .now > .stats { grid-template-columns: repeat(5, 1fr); }
-body:is([data-mode="Raid"], [data-mode="Misty Tower"]) .now > .stats { grid-template-columns: repeat(2, 1fr); }
+body:is([data-mode="Raid"], [data-mode="Misty Tower"], [data-mode="NewDungeons"]) .now > .stats { grid-template-columns: repeat(2, 1fr); }
 body[data-mode="Legend"] .now { display: flex; order: 2; align-items: center; gap: 16px; }
 body[data-mode="Legend"] .now > .trailbox { flex: 1; min-width: 0; }
 body[data-mode="Legend"] .now > .stats { flex: 0 0 110px; grid-template-columns: 1fr; }
-body:is([data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"]) #p-dash .log { min-height: 100px; flex: 1 0 100px; }
+body:is([data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"], [data-mode="NewDungeons"]) #p-dash .log { min-height: 100px; flex: 1 0 100px; }
 #ramRows .row { min-height: 26px; }
 .ram-head { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 4px; }
 .ram-head h3 { font: var(--bw) 15px var(--big); }
@@ -1382,7 +1383,51 @@ body:has(#p-build.on) #toasts { top: 40px; bottom: auto; }
 .bf .chip { height: 30px; }
 .bo-fields #bUp { flex: none; width: 100%; }
 .bo-fields #bAdd { height: 32px; }
-#token { position: fixed; left: calc(803px + var(--strip)); top: 32px; width: 620px; height: 608px; z-index: 95; display: grid; place-items: center; background: var(--paper); transition: opacity .2s; }
+.treasure img { width: 40px; height: 40px; flex: none; image-rendering: pixelated; }
+.treasure b { margin-left: auto; font-size: 12px; }
+.treasure[data-rarity="Secret"] b { color: #d11a1a; }
+.treasure[data-rarity="Mythic"] b { color: #c0279b; }
+.treasure[data-rarity="Legendary"] b { color: #b87900; }
+.treasure[data-rarity="Epic"] b { color: #8a3df0; }
+.treasure[data-rarity="Rare"] b { color: #1673d1; }
+body:not([data-mode="NewDungeons"]) .nd-only { display: none !important; }
+body[data-mode="NewDungeons"] .now > .stats { grid-template-columns: repeat(3, 1fr); }
+.seg.wide.nd-tabs { flex: 1 1 0; min-width: 0; }
+.seg.wide.nd-tabs button { height: 32px; padding: 0 6px; white-space: nowrap; }
+.nd-bar { display: flex; align-items: center; gap: 8px; flex: none; }
+.nd-big > .head, .nd-big > .cfgbar, .nd-big [data-nd] .sub, .nd-big :is([data-nd="1"], [data-nd="2"]) > h3 { display: none; }
+.page.nd-big { overflow: hidden; }
+.nd-big > .pane[data-nd] { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; }
+.nd-big :is(#ndShop, #ndVault) { flex: 1 1 0; min-height: 0; max-height: none !important; }
+.nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(var(--rows), auto); gap: 2px 6px; align-content: start; }
+.nd-big :is(#ndShop, #ndVault) .item { height: 22px; padding: 0 4px; gap: 6px; }
+.nd-big :is(#ndShop, #ndVault) .grip { display: none; }
+.nd-big :is(#ndShop, #ndVault) .item .txt { font-size: 12.5px; }
+.nd-big :is(#ndShop, #ndVault) .item .num { font-size: 13px; height: 18px; }
+.nd-big :is(#treasureList, #rewardList) .item b { display: none; }
+.nd-big :is(#ndShop, #ndVault) .item small { display: none; }
+.nd-big :is(#ndShop, #ndVault) .item img { width: 20px; height: 20px; }
+.treasure img { border-radius: min(var(--rs), 4px); }
+.nd-big .treasure .switch { width: 30px; height: 17px; }
+.nd-big .treasure .switch::after { left: 2px; top: 2px; width: 9px; height: 9px; }
+.nd-big .treasure .switch.on::after { transform: translateX(13px); }
+.nd-big > .pane[data-nd="3"] { overflow-y: auto; }
+.nd-big > .pane[data-nd="3"] > * { flex: none; }
+.nd-big > .pane[data-nd="3"] > .toggle { margin-bottom: 6px; }
+.nd-big > .pane[data-nd="3"]::-webkit-scrollbar { width: 13px; }
+.nd-big > .pane[data-nd="3"]::-webkit-scrollbar-button { display: none; }
+.nd-big > .pane[data-nd="3"]::-webkit-scrollbar-track { background: transparent; margin: 14px 0; }
+.nd-big > .pane[data-nd="3"]::-webkit-scrollbar-thumb { background: var(--cloud); background-clip: padding-box; border: 4px solid transparent; border-radius: 7px; }
+html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows3), auto); gap: 3px 6px; }
+html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) .treasure { height: 35px; padding: 0 7px; gap: 7px; }
+html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) .treasure img { width: 27px; height: 27px; border-radius: 4px; }
+html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) .treasure .num { height: auto; width: 18px; }
+html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) .treasure .txt { font-size: 13px; line-height: 16px; }
+html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) .treasure .txt small { display: block; font-size: 11px; line-height: 14px; overflow: hidden; text-overflow: ellipsis; }
+html.nd-wide #p-dungeon.nd-big #rewardList .treasure { height: auto; min-height: 35px; padding: 3px 8px; }
+html.nd-wide #p-dungeon.nd-big #rewardList .treasure .txt { white-space: normal; }
+.nd-big > .pane[data-nd="2"] > .toggle { display: none; }
+#token { position: fixed; left: calc(803px + var(--strip)); top: 32px; width: calc(620px + var(--wide)); height: 608px; z-index: 95; display: grid; place-items: center; background: var(--paper); transition: opacity .2s; }
 #token.out { opacity: 0; pointer-events: none; }
 .tk-card { width: 400px; padding: 0 28px 14px; display: flex; flex-direction: column; align-items: stretch; text-align: center; background: var(--paper); border: calc(3px * var(--lw)) solid var(--cloud); border-radius: var(--r); overflow: hidden; }
 .tk-art { display: block; flex: none; width: calc(100% + 56px); height: 217px; margin: 0 -28px; background: #fff; border-bottom: 3px solid #0c0c0f; }

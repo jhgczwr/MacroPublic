@@ -13,6 +13,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\Portal.ahk
 #Include %A_ScriptDir%\Lib\MistyTower.ahk
 #Include %A_ScriptDir%\Lib\Nightmare.ahk
+#Include %A_ScriptDir%\Lib\NewDungeons.ahk
 #Include %A_ScriptDir%\Lib\Order.ahk
 #Include %A_ScriptDir%\Lib\Party.ahk
 #Include %A_ScriptDir%\Lib\Singleton.ahk
@@ -59,6 +60,7 @@ LoadShippedWalks()
 LoadOverrides()
 
 global GUI_W := 1423, GUI_H := 640
+global WIDE := 0, wideWant := 0, wideShift := 0
 global HOLE := [3, 33, 800, 630]
 global guiH := GUI_H
 global savePending := false
@@ -516,6 +518,8 @@ SplashGone() {
     splashUp := false
     SetTimer SplashGiveUp, 0
     StripApply()
+    if wideWant
+        WideApply()
     CheckRoblox()
 }
 
@@ -599,7 +603,7 @@ HandleMessage(msg) {
             if IndexOf(["mode", "icHard"], m.Get("key", ""))
                 UpdateMapLabel(), UpdateStats()
         case "order":
-            SetOrder(m.Get("list", []), ["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
+            SetOrder(m.Get("list", []), ["Dungeon", "NewDungeons", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
             UI("refresh", UiState())
         case "slot":
             i := m.Get("i", 0), prop := m.Get("prop", "")
@@ -692,6 +696,10 @@ HandleMessage(msg) {
         case "multiOrder": SetTimer(MultiReorder.Bind(m.Get("ids", 0)), -1)
         case "multiTeam": MultiPickSet(m.Get("n", 0), m.Get("i", 0))
         case "openFolder": Run A_ScriptDir
+        case "ndWide": SetTimer(WideSet.Bind(m.Get("on", 0)), -1)
+        case "openNdShots":
+            DirCreate ND_DIR()
+            Run ND_DIR()
         case "tokenTry": SetTimer(TokenTry.Bind(SubStr(String(m.Get("text", "")), 1, 100)), -1)
         case "discord": Run "https://discord.gg/rMU5AGkJhR"
         case "openLog": FileExist(logFile) ? Run(logFile) : Notify("No log yet")
@@ -752,7 +760,7 @@ SetCfg(key, value) {
         value := String(value)
     if key = "keyboard" && !IndexOf(["Auto", "QWERTY", "AZERTY", "QWERTZ", "Non-Latin"], value)
         return
-    if key = "mode" && !IndexOf(["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], value)
+    if key = "mode" && !IndexOf(["Dungeon", "NewDungeons", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], value)
         return
     if key = "dmgType" && !IndexOf(["Magic", "Physical", "Both"], value)
         return
@@ -798,6 +806,22 @@ SetCfg(key, value) {
         value := ClampInt(value, 0, 999, 0)
     if key = "portalTier"
         value := ClampInt(value, 1, PORTAL_MAX_TIER, 1)
+    if key = "ndPick"
+        value := ClampInt(value, 0, 1, 0)
+    if key = "ndRooms"
+        value := NdRoomsText(value)
+    if key = "ndKeyMin"
+        value := ClampInt(value, 1, 20, 1)
+    if key = "ndKeyRooms"
+        value := NdKeyRoomsText(value)
+    if key = "ndVault"
+        value := NdVaultText(value)
+    if key = "ndShop"
+        value := NdShopText(value)
+    if key = "ndCurseReject" || key = "ndCurseAvoid"
+        value := NdCurseText(value)
+    if key = "ndItemsOff"
+        value := NdItemsText(value)
     if key = "portalName"
         value := SubStr(Trim(value), 1, 40)
     if key = "partyRole" && !IndexOf(["Host", "Member"], value)
@@ -826,10 +850,10 @@ StripApply(tell := false) {
     loop MonitorGetCount() {
         MonitorGet(A_Index, &ml, &mt, &mr, &mb)
         if mid >= ml && mid < mr && gy + 15 >= mt && gy + 15 < mb
-            x := Max(ml, Min(x, mr - 1423 - w))
+            x := Max(ml, Min(x, mr - 1423 - w - WIDE))
     }
     Critical "On"
-    STRIP := w, GUI_W := 1423 + w, HOLE := [w + 3, 33, w + 800, 630]
+    STRIP := w, GUI_W := 1423 + w + WIDE, HOLE := [w + 3, 33, w + 800, 630]
     DllCall("SetWindowRgn", "Ptr", MG.Hwnd, "Ptr", 0, "Int", 0)
     MG.Move(x, gy, GUI_W, GUI_H)
     Critical "Off"
@@ -838,6 +862,55 @@ StripApply(tell := false) {
     robloxShown := -1
     DockGui()
     CheckRoblox()
+}
+
+WideRoom(on, busy, gx, base, ml, mr, shift, &x) {
+    x := gx
+    if !on {
+        if shift && !busy
+            x := Max(ml, Min(gx + shift, mr - base))
+        return 0
+    }
+    add := Min(460, busy ? mr - gx - base : mr - ml - base)
+    if add < 300
+        return 0
+    if !busy
+        x := Max(ml, Min(gx, mr - base - add))
+    return add
+}
+
+WideSet(on) {
+    global wideWant := on ? 1 : 0
+    if !splashUp
+        WideApply()
+}
+
+WideApply() {
+    global WIDE, GUI_W, wideShift, robloxShown
+    if !wideWant = !WIDE {
+        UI("wide", WIDE)
+        return
+    }
+    MG.GetPos(&gx, &gy)
+    base := 1423 + STRIP, add := 0, x := gx, mid := gx + base // 2
+    loop MonitorGetCount() {
+        MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+        if mid >= ml && mid < mr && gy + 15 >= mt && gy + 15 < mb
+            add := WideRoom(wideWant, running, gx, base, ml, mr, wideShift, &x)
+    }
+    if add != WIDE {
+        wideShift := add ? gx - x : 0
+        Critical "On"
+        WIDE := add, GUI_W := base + add
+        DllCall("SetWindowRgn", "Ptr", MG.Hwnd, "Ptr", 0, "Int", 0)
+        MG.Move(x, gy, GUI_W, GUI_H)
+        Critical "Off"
+        try wvc.Fill()
+        robloxShown := -1
+        DockGui()
+        CheckRoblox()
+    }
+    UI("wide", WIDE)
 }
 
 SetBuild(steps) {
@@ -994,7 +1067,7 @@ StatsMap() {
     hrs := RunTime() / 3600000
     return Map("runs", stat.runs, "wins", stat.wins, "losses", stat.losses, "rooms", stat.rooms,
         "chests", stat.chests, "dungeons", stat.dungeons, "ic", ICMode() ? 1 : 0, "floors", icFloors,
-        "inf", InfMode() ? 1 : 0, "infBest", infBest, "infRuns", infRuns,
+        "ndKeys", ndKeys, "inf", InfMode() ? 1 : 0, "infBest", infBest, "infRuns", infRuns,
         "perHour", hrs > 0.05 ? String(Round(stat.runs / hrs, 1)) : "–",
         "elapsed", stat.startTick ? FmtTime(RunTime()) : "")
 }
@@ -1910,7 +1983,7 @@ DefaultConfig() {
         "denyAllShrines", 0, "denyUnknownShrine", 1, "stopAfterDefeat", 0, "stopDefeats", 1,
         "placeSpeed", 1, "placeTurbo", 0, "webhook", "", "webhookMore", "", "chestHook", "", "hookRuns", 1, "psLink", "", "partyOn", 0, "partyRole", "Member", "partyName", "", "partyDir", "", "multiFrames", 1, "multiApart", 1, "multiTeams", "", "multiOrder", "", "multiLabels", "", "multiFarm", 0, "multiLeech", "", "multiView", 0, "multiAreas", "", "multiSpots", "", "fixOnStart", 1, "tolerance", 2, "retries", 3, "useBuild", 0,
         "accent", "Petal", "lookTheme", "Paper", "lookPaper", "#efe3c8", "lookAcc", "#ff8a3d", "lookCorner", 0, "lookLine", 1, "lookFont", 0, "lookDots", 0, "lookStrip", 0,
-        "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "infMap", "Planet Greenie", "infStopWave", 0, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
+        "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "infMap", "Planet Greenie", "infStopWave", 0, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "ndPick", 0, "ndRooms", "", "ndOnlyWanted", 0, "ndShrineSkip", 0, "ndCurseSkip", 0, "ndVaultAny", 0, "ndItemsOff", "", "ndKeyMin", 1, "ndKeyRooms", "", "ndShop", "", "ndVault", "", "ndCurseReject", "Curse of Banishment,Curse of Warding,Curse of Chaos,Curse of Exhaustion,Curse of Vitality,Curse of Purity,Curse of Eruption,Curse of Vampirism,Curse of the Rift,Curse of Vampire,Curse of Sky,Curse of Thief", "ndCurseAvoid", "Curse of Isolation,Curse of the Summoner,Curse of Adaptation,Curse of Burst,Curse of Solitude,Curse of Shielding,Curse of Flying,Curse of Misfortune,Curse of Poverty,Curse of the Lost,Curse of Confusion,Curse of Undeath,Curse of Repulsion", "ndCurseSeen", "Curse of Isolation", "ndShots", 1, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
         "route", ["Rare_Chest", "Chest", "Shop", "Hoard", "Shrine", "Boss"],
         "avoid", Map("Flying", 1, "Wind", 0, "Money", 1, "Health", 1, "Exploding", 0, "Shielding", 1, "Regen", 1),
         "curseRank", ["Flying", "Money", "Health", "Shielding", "Regen", "Wind", "Exploding"], "skipWorst", 5,
@@ -2092,7 +2165,7 @@ class IniDoc {
 
 ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "foolNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
     "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "multiFrames", "multiApart", "multiTeams", "multiOrder", "multiLabels", "multiFarm", "multiLeech", "multiView", "multiAreas", "multiSpots", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
-    "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
+    "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "ndPick", "ndRooms", "ndOnlyWanted", "ndShrineSkip", "ndCurseSkip", "ndVaultAny", "ndItemsOff", "ndKeyMin", "ndKeyRooms", "ndShop", "ndVault", "ndCurseReject", "ndCurseAvoid", "ndCurseSeen", "ndShots", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
     "dmgType", "shopMinCoins", "hoardMaxCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot"]
 
 FOOL_CARDS() => ["health3", "speed3", "randomcurse2", "resistant3", "regen3", "shield3", "explosive3", "health2", "regen2", "shield2", "speed2", "explosive2", "plated2",
@@ -2163,9 +2236,10 @@ LoadConfig() {
     cfg["camDragY"] := ClampInt(cfg["camDragY"], 40, 627, 400)
     cfg["infStopWave"] := InfStopWave(), cfg["infMap"] := INF_MAP()
     cfg["portalTier"] := ClampInt(cfg["portalTier"], 1, PORTAL_MAX_TIER, 1)
+    cfg["ndPick"] := ClampInt(cfg["ndPick"], 0, 1, 0), cfg["ndRooms"] := NdRoomsText(cfg["ndRooms"]), cfg["ndItemsOff"] := NdItemsText(cfg["ndItemsOff"]), cfg["ndKeyMin"] := ClampInt(cfg["ndKeyMin"], 1, 20, 1), cfg["ndKeyRooms"] := NdKeyRoomsText(cfg["ndKeyRooms"]), cfg["ndShop"] := NdShopText(cfg["ndShop"]), cfg["ndVault"] := NdVaultText(cfg["ndVault"]), cfg["ndCurseReject"] := NdCurseText(cfg["ndCurseReject"]), cfg["ndCurseAvoid"] := NdCurseText(cfg["ndCurseAvoid"]), cfg["ndCurseSeen"] := NdCurseText(cfg["ndCurseSeen"]), NdCurseMerge()
     cfg["portalName"] := SubStr(Trim(cfg["portalName"]), 1, 40)
     cfg["build"] := ReadBuild("Build", 6)
-    cfg["order"] := ReadOrder(["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
+    cfg["order"] := ReadOrder(["Dungeon", "NewDungeons", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"])
     n := ClampInt(IniRead(cfgFile, "Teams", "Count", 1), 1, 8, 1), teams := []
     loop n {
         k := A_Index, el := IniRead(cfgFile, "Teams", "Element" k, ""), nm := Trim(IniRead(cfgFile, "Teams", "Name" k, ""))
@@ -2202,7 +2276,7 @@ LoadConfig() {
     for name in [cfg["spots"]*]
         if InStr(name, "(Fool's Hunt)")
             cfg["spots"].Delete(name)
-    if !IndexOf(["Dungeon", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], cfg["mode"])
+    if !IndexOf(["Dungeon", "NewDungeons", "Legend", "Infinite", "Raid", "Infinity Castle", "Fool's Hunt", "Portal", "Misty Tower", "Nightmare"], cfg["mode"])
         cfg["mode"] := "Dungeon"
     fc := []
     legacy := FOOL_LEGACY()

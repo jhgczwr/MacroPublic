@@ -318,6 +318,10 @@ Tick() {
         return
     MultiLeechTick()
     Snap()
+    if NewDungeonsMode() {
+        NdTick()
+        return
+    }
     static cardAt := 0
     if PlayerCardUp() || A_TickCount - cardAt > 1500 && (cardAt := A_TickCount) && PlayerCardFind(&cx, &cy) {
         ClosePlayerCard()
@@ -4442,6 +4446,7 @@ TeleportToSpawn() {
         if found {
             Clk(fx + 100, fy - 30)
             AddLog("Teleported to spawn")
+            Wait(2000)
         } else if A_Index = 2
             SaveDebugShot("no_spawn")
         CloseSettings()
@@ -6693,7 +6698,12 @@ NoPlaceZones() {
         [6, 553, 49, 595],
         [755, 278, 792, 325]
     ]
-    return z
+    static nd := 0
+    if !NewDungeonsMode()
+        return z
+    if !nd
+        nd := z.Clone(), nd.Push(ND_PANEL())
+    return nd
 }
 
 NoPlace(x, y, pad := 6) {

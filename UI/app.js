@@ -820,7 +820,7 @@ function renderNdKeys() {
     setVal("ndKeyRooms", (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]).join(",")); renderNdKeys();
   };
 }
-const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "burning_horn", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
+const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
 const ND_VAULT = ND_SHOP.filter((id) => id !== "room_key");
 function treasureOrder(key, ids, verb) {
   const el = $("#" + key), all = [...TREASURES, { name: "Room Key", effect: "Vault, Lotus Garden: 2. Others: 1", img: "room_key" }];
@@ -869,6 +869,7 @@ const ND_ROOM_CURSES = [
   { name: "Curse of Undeath", text: "Enemies revive once at half health", img: "curse_undeath" },
   { name: "Curse of Repulsion", text: "Units take up 3x as much space", img: "curse_repulsion" },
   { name: "Curse of Armor", text: "Every enemy is Armored", img: "curse_armor" },
+  { name: "Curse of Health", text: "1.8x Enemy Health, except Bosses", img: "curse_health" },
 ];
 function curseList(key, curses, id, verb) {
   const list = String(S.cfg[key] || "").split(",").map((x) => x.trim()).filter(Boolean), same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -1018,13 +1019,13 @@ const TREASURES = [
   { name: "Zodiac Keys", rarity: "Mythic", effect: "Get 5 room keys", img: "zodiac_keys" },
   { name: "Cursed Finger", rarity: "Mythic", effect: "+20% Attack for each curse you carry", img: "cursed_finger" },
   { name: "Shimmering Moon Fragment", rarity: "Mythic", effect: "+1 Star Remnant from each Chest", img: "shimmering_moon_fragment" },
-  { name: "Mist Katana", rarity: "Legendary", effect: "+30% Attack", img: "mist_katana", room: true },
+  { name: "Mist Katana", rarity: "Legendary", effect: "+30% Attack", img: "mist_katana" },
   { name: "Bloodcurdling Katana", rarity: "Legendary", effect: "+15% Bleed (+75% if it Bleeds)", img: "bloodcurdling_katana" },
   { name: "Wisteria Stinger", rarity: "Legendary", effect: "+30% Poison (+250% if it Poisons)", img: "wisteria_stinger" },
   { name: "Engine Boots", rarity: "Legendary", effect: "-20% Attack Cooldown (max -60%)", img: "engine_boots" },
   { name: "Kanabo", rarity: "Legendary", effect: "+75% Physical Damage", img: "kanabo" },
   { name: "Grimoire", rarity: "Legendary", effect: "+75% Magic Damage", img: "grimoire" },
-  { name: "Spirit Bow", rarity: "Legendary", effect: "+75% Range", img: "spirit_bow", room: true },
+  { name: "Spirit Bow", rarity: "Legendary", effect: "+75% Range", img: "spirit_bow" },
   { name: "Great Tomb Ring", rarity: "Legendary", effect: "Summons +75% Health/Damage/Range", img: "great_tomb_ring" },
   { name: "Lucky Cat", rarity: "Legendary", effect: "+40% Luck (max +230%)", img: "lucky_cat" },
   { name: "Operating Room", rarity: "Legendary", effect: "First locked room on each floor is free", img: "operating_room" },
@@ -1034,13 +1035,14 @@ const TREASURES = [
   { name: "Stolen Page", rarity: "Secret", effect: "Copies a treasure twice. Use it yourself", img: "stolen_page" },
   { name: "Periapt of Sacrifice", rarity: "Secret", effect: "Swaps all treasures. Use it yourself", img: "periapt_of_sacrifice" },
   { name: "Elf Staff", rarity: "Epic", effect: "Hill units: +40% damage, +12% range", img: "elf_staff" },
-  { name: "Power Scouter", rarity: "Epic", effect: "Boosted Elements are 40% stronger", img: "power_scouter", room: true },
+  { name: "Power Scouter", rarity: "Epic", effect: "Boosted Elements are 40% stronger", img: "power_scouter" },
+  { name: "Katana", rarity: "Epic", effect: "+15% Attack", img: "katana" },
   { name: "Burning Horn", rarity: "Epic", effect: "Burns deal +60% to Bleeding enemies", img: "burning_horn" },
   { name: "Devil Chainsaw", rarity: "Epic", effect: "Bleeding enemies take +75% damage", img: "devil_chainsaw" },
   { name: "Yumi", rarity: "Epic", effect: "+20% Range", img: "yumi" },
   { name: "Kunai", rarity: "Rare", effect: "+8% Attack", img: "kunai" },
   { name: "Haori", rarity: "Rare", effect: "-5% Attack Cooldown (max -60%)", img: "haori" },
-  { name: "Shuriken (name not seen yet)", rarity: "Rare", effect: "+15% Range", img: "shuriken", room: true },
+  { name: "Shuriken (name not seen yet)", rarity: "Rare", effect: "+15% Range", img: "shuriken" },
 ];
 const REWARDS = [
   { name: "Random Treasure", kind: "Treasure", text: "Legendary, Mythic or Secret. In a Vault you pick 1 of 2 or 3", img: "random_treasure" },
@@ -1058,9 +1060,9 @@ function renderTreasures() {
   const only = !!+S.cfg.ndOnlyWanted, off = String(S.cfg.ndItemsOff || "").split(",").filter(Boolean);
   const el = $("#treasureList");
   el.innerHTML = TREASURES.map((t) => {
-    const on = !t.room || !off.includes(t.img);
+    const on = !off.includes(t.img);
     return `<div title="${esc(t.name + " (" + t.rarity + "): " + t.effect)}" class="item tall treasure ${only && !on ? "dim" : ""}" data-rarity="${t.rarity}"><img src="img/treasures/${t.img}.png" alt="">
-    <span class="txt">${esc(t.name)}<small>${esc(t.effect)}</small></span><b>${t.rarity}</b>${only && t.room ? `<i class="switch ${on ? "on" : ""}" data-id="${t.img}" role="switch" aria-checked="${on}" aria-label="Want ${esc(t.name)}"></i>` : ""}</div>`;
+    <span class="txt">${esc(t.name)}<small>${esc(t.effect)}</small></span><b>${t.rarity}</b>${only ? `<i class="switch ${on ? "on" : ""}" data-id="${t.img}" role="switch" aria-checked="${on}" aria-label="Want ${esc(t.name)}"></i>` : ""}</div>`;
   }).join("");
   el.onclick = (e) => {
     const sw = e.target.closest(".switch"); if (!sw) return;

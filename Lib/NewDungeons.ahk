@@ -853,7 +853,7 @@ NdName(c) {
     where := c.col ? Abs(c.col) (c.col < 0 ? " left" : " right") : ""
     if c.row
         where .= (where = "" ? "" : ", ") Abs(c.row) (c.row < 0 ? " up" : " down")
-    item := !c.HasOwnProp("name") || c.name != "Treasure Room" || !c.HasOwnProp("item") ? "" : IsObject(c.item) ? ": " c.item.name (NdNotWanted(c) ? ", not wanted" : "") : ": new item"
+    item := !c.HasOwnProp("name") || c.name != "Treasure Room" || !c.HasOwnProp("item") ? "" : IsObject(c.item) && c.item.id != "unknown" ? ": " c.item.name (NdNotWanted(c) ? ", not wanted" : "") : ": new item"
     return (c.HasOwnProp("name") && c.name != "" ? c.name : c.kind) item (where != "" ? " (" where ")" : "")
 }
 
@@ -1015,10 +1015,10 @@ NdMap() {
         for c in NdReach(known, done)
             if c.HasOwnProp("fresh") && c.fresh {
                 c.fresh := false, again := true
-                AddLog("NewDungeons: new item in the " NdName(c) ", clicking it for a picture")
+                AddLog("NewDungeons: new item in the " NdName(c) ", clicking it " (NdItemAsk(c) ? "to see what it is" : "for a picture"))
                 if !NdGo(c, v, known)
                     break
-                NdRead(c), NdNote(c.what)
+                NdRead(c), NdNote(c.what), NdTreasureCheck(c)
             }
         if again
             continue
@@ -1247,7 +1247,53 @@ NdItemSig(p) => NdSig(p.x - 12, p.y - 11, p.x + 12, p.y + 6, 2)
 
 NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room"], c.name)
 
+NdItemAsk(c) => cfg.Get("ndOnlyWanted", 0) && c.name = "Treasure Room" && !IsObject(c.item) && c.what != "" && c.what != "Dim" && NdItems(c.what).Length > 0
+
+NdTreasureTip(p) {
+    loop 9
+        if got := NdTreasureLook(p.x + 58 + Mod(A_Index, 3) - 1, p.y + 55 + (A_Index - 1) // 3 - 1, 48)
+            return got
+    for tf in [{scale: 4, grayscale: true}, {scale: 4, grayscale: true, invertcolors: true}, {scale: 3}] {
+        try {
+            WinGetClientPos &ox, &oy, , , RBX
+            if got := NdTreasureOf(OCR.FromRect(ox + p.x + 84, oy + p.y + 28, 150, 42, OcrLang(), tf).Text)
+                return got
+        }
+    }
+    return 0
+}
+
+NdTreasureCheck(c) {
+    if !NdItemAsk(c)
+        return
+    dots := [], got := 0
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop 150 {
+            NdRgb(scr, ox + 548 + Mod(A_Index - 1, 15) * 2, oy + 256 + (A_Index - 1) // 15 * 2, &r, &g, &b)
+            dots.Push(r << 16 | g << 8 | b)
+        }
+    }
+    for p in NdItems(c.what) {
+        RbxMove(p.x, p.y)
+        try MouseMove 1, 0, , "R"
+        Wait(800)
+        Stale()
+        if got := NdTreasureTip(p)
+            break
+    }
+    RbxMove(565, 200)
+    Wait(400)
+    Stale()
+    c.item := {id: got ? got.id : "unknown", name: got ? got.name : "new item", dots: dots}
+    if dots.Length = 150
+        NdItemList().Push(c.item)
+    AddLog("NewDungeons: the treasure in the " NdName(c) (got ? "" : " isn't one it knows, it counts as wanted"))
+}
+
 NdNewItem(c) {
+    if NdItemAsk(c)
+        return true
     if NdShotsOn() && !IsObject(c.item) && !NdRewardsKnown(c)
         for p in NdItems(c.what)
             if NdIsNew("item", NdItemSig(p), 0.2, false)
@@ -1320,7 +1366,7 @@ NdReveal(v, known) {
     return true
 }
 
-ND_TREASURES() => [["inverted_spear", "Inverted Spear"], ["sacred_mirrorblade", "Sacred Mirrorblade"], ["archmages_hat", "Archmage's Hat"], ["three_sword_set", "Three-Sword Set"], ["flash_beads", "Flash Beads"], ["heavens_disc", "Heaven's Disc"], ["idol_mic", "Idol Mic"], ["warlords_wheel", "Warlord's Wheel"], ["philosophers_stone", "Philosopher's Stone"], ["zodiac_keys", "Zodiac Keys"], ["cursed_finger", "Cursed Finger"], ["shimmering_moon_fragment", "Shimmering Moon Fragment"], ["mist_katana", "Mist Katana"], ["bloodcurdling_katana", "Bloodcurdling Katana"], ["wisteria_stinger", "Wisteria Stinger"], ["engine_boots", "Engine Boots"], ["kanabo", "Kanabo"], ["grimoire", "Grimoire"], ["spirit_bow", "Spirit Bow"], ["great_tomb_ring", "Great Tomb Ring"], ["lucky_cat", "Lucky Cat"], ["operating_room", "Operating Room"], ["golden_fruit", "Golden Fruit"], ["mana_staff", "Mana Staff"], ["perfect_soul_orb", "Perfect Soul Orb"], ["stolen_page", "Stolen Page"], ["periapt_of_sacrifice", "Periapt of Sacrifice"], ["elf_staff", "Elf Staff"], ["power_scouter", "Power Scouter"], ["burning_horn", "Burning Horn"], ["devil_chainsaw", "Devil Chainsaw"], ["yumi", "Yumi"], ["kunai", "Kunai"], ["haori", "Haori"], ["shuriken", "Shuriken"]]
+ND_TREASURES() => [["inverted_spear", "Inverted Spear"], ["sacred_mirrorblade", "Sacred Mirrorblade"], ["archmages_hat", "Archmage's Hat"], ["three_sword_set", "Three-Sword Set"], ["flash_beads", "Flash Beads"], ["heavens_disc", "Heaven's Disc"], ["idol_mic", "Idol Mic"], ["warlords_wheel", "Warlord's Wheel"], ["philosophers_stone", "Philosopher's Stone"], ["zodiac_keys", "Zodiac Keys"], ["cursed_finger", "Cursed Finger"], ["shimmering_moon_fragment", "Shimmering Moon Fragment"], ["mist_katana", "Mist Katana"], ["bloodcurdling_katana", "Bloodcurdling Katana"], ["wisteria_stinger", "Wisteria Stinger"], ["engine_boots", "Engine Boots"], ["kanabo", "Kanabo"], ["grimoire", "Grimoire"], ["spirit_bow", "Spirit Bow"], ["great_tomb_ring", "Great Tomb Ring"], ["lucky_cat", "Lucky Cat"], ["operating_room", "Operating Room"], ["golden_fruit", "Golden Fruit"], ["mana_staff", "Mana Staff"], ["perfect_soul_orb", "Perfect Soul Orb"], ["stolen_page", "Stolen Page"], ["periapt_of_sacrifice", "Periapt of Sacrifice"], ["elf_staff", "Elf Staff"], ["power_scouter", "Power Scouter"], ["katana", "Katana"], ["burning_horn", "Burning Horn"], ["devil_chainsaw", "Devil Chainsaw"], ["yumi", "Yumi"], ["kunai", "Kunai"], ["haori", "Haori"], ["shuriken", "Shuriken"]]
 ND_VAULT() {
     ids := []
     for t in ND_TREASURES()
@@ -1363,10 +1409,12 @@ NdShopText(v) => NdOrderText(v, ND_SHOP())
 NdVaultText(v) => NdOrderText(v, ND_VAULT())
 
 NdTreasureOf(txt) {
+    best := 0, all := NdLetters(txt)
     for t in ND_TREASURES()
-        if NdCurseIs(txt, t[2])
-            return {id: t[1], name: t[2]}
-    all := NdLetters(txt)
+        if NdCurseIs(txt, t[2]) && (!best || StrLen(t[2]) > StrLen(best.name)) && (t[1] != "katana" || NdOff(SubStr(all, 1, 6), "katana") <= 1)
+            best := {id: t[1], name: t[2]}
+    if best
+        return best
     for t in ND_TREASURES()
         if StrLen(want := NdLetters(t[2])) >= 8 && NdInside(all, want) <= StrLen(want) // 6
             return {id: t[1], name: t[2]}

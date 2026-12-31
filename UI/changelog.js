@@ -1,5 +1,15 @@
 window.CHANGELOG = [
   {
+    v: "1.1.8",
+    date: "2026-12-31",
+    items: [
+      "NewDungeons: every treasure has a switch under Treasures now",
+      "If it doesn't know the treasure in a room, it clicks the room, rests the mouse on the treasure to see what it is, and remembers it until you restart",
+      "New treasure: Katana (+15% Attack)",
+      "New curse for Curses to avoid: Curse of Health (1.8x Enemy Health, except Bosses)",
+    ],
+  },
+  {
     v: "1.1.7",
     date: "2026-12-31",
     items: [

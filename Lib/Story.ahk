@@ -196,6 +196,55 @@ CloseTournament() {
     return false
 }
 
+PromoUp() {
+    green := (r, g, b) => g >= 150 && g >= r + 70 && g >= b + 70
+    dark := (r, g, b) => Max(r, g, b) <= 30
+    return ColorShare(622, 298, 638, 316, green) >= 0.8 && ColorShare(720, 298, 736, 316, green) >= 0.8
+        && ColorShare(598, 240, 610, 322, dark) >= 0.8 && ColorShare(750, 240, 764, 322, dark) >= 0.8
+}
+
+ClosePromo() {
+    if !PromoUp()
+        return false
+    try {
+        WinGetClientPos &ox, &oy, , , RBX
+        if !RedSpotAt(FindText(), ox, oy, 735, 195, 785, 236, &cx, &cy)
+            return false
+        old := A_CoordModeMouse
+        CoordMode "Mouse", "Screen"
+        MouseGetPos &mx, &my
+        CoordMode "Mouse", old
+        Clk(cx, cy)
+        Sleep 500
+        Stale()
+        closed := !PromoUp()
+        if closed
+            AddLog("Closed the Don't Miss Out popup")
+        RbxMove(mx - ox, my - oy)
+        MouseMove 1, 0, , "R"
+        Sleep 300
+        Stale()
+        return closed
+    }
+    return false
+}
+
+PromoHook() {
+    static busy := false, last := 0, fails := 0
+    if busy || camBusy || camFineBusy || settingsBusy || stageActive || A_TickCount - last < (fails >= 3 ? 60000 : 1000)
+        return
+    busy := true
+    try {
+        if PromoUp()
+            fails := ClosePromo() ? 0 : fails + 1
+        else
+            fails := 0
+    } finally {
+        busy := false
+        last := A_TickCount
+    }
+}
+
 RedSpotAt(scr, ox, oy, x1, y1, x2, y2, &cx := 0, &cy := 0) {
     cells := Map(), pts := []
     y := y1

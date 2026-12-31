@@ -1,5 +1,12 @@
 window.CHANGELOG = [
   {
+    v: "1.2.0",
+    date: "2026-12-31",
+    items: [
+      "Closes the \"Don't Miss Out\" popup on the right of the lobby, in every mode",
+    ],
+  },
+  {
     v: "1.1.9",
     date: "2026-12-31",
     items: [

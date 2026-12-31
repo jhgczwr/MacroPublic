@@ -10484,6 +10484,7 @@ Wait(ms) {
         Chk()
         FoolWaitHook()
         PlayerMenuHook()
+        PromoHook()
         left := endT - A_TickCount
         if left <= 0
             break

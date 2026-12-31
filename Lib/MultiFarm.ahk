@@ -509,7 +509,7 @@ MultiSlice(j) {
     if j.done || A_TickCount < j.nextAt
         return
     if !IsObject(j.steps)
-        j.steps := MultiSteps()
+        j.steps := j.n = 1 ? NdKeepSteps(MultiSteps()) : MultiSteps()
     if !IsObject(j.ctx)
         j.ctx := NewPlaceCtx()
     ctx := j.ctx, ctx.build := true, ctx.over := false

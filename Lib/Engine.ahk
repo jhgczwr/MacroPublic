@@ -43,7 +43,7 @@ global slotStops := Map()
 global slotPrice := Map()
 global slotCap := Map()
 global goodSpots := Map()
-CapKey(n) => n "|" curMap (ElemTeamsOn() ? "|" cfg["team"] : "")
+CapKey(n) => n "|" curMap (ElemTeamsOn() ? "|" cfg["team"] : "") NdCapTag()
 global slotOne := Map()
 global autoOpenSeen := false
 global autoOpenOff := false
@@ -5353,7 +5353,11 @@ PlaceAll(ctx := "") {
         if !sl.on || sl.count < 1
             continue
         any := true
-        need := sl.count - CountPlaced(i)
+        if (why := NdSlotSkip(i)) != "" {
+            AddLog("Slot " i ": skipped (" why ")")
+            continue
+        }
+        need := NdCap(sl.count) - CountPlaced(i)
         if need <= 0
             continue
         PlaceSlot(ctx, i, need)
@@ -5561,11 +5565,11 @@ HillPoints(slot) {
         for c in list
             cells.Push({x: c // 10000, y: Mod(c, 10000)})
         SortByDistance(cells, mx, my)
-        mine := []
+        mine := [], apart := Max(30, NdGap()) ** 2
         for c in cells {
             far := true
             for p in mine
-                far := far && (c.x - p.x) ** 2 + (c.y - p.y) ** 2 >= 900
+                far := far && (c.x - p.x) ** 2 + (c.y - p.y) ** 2 >= apart
             if far
                 mine.Push(c)
         }
@@ -5774,7 +5778,7 @@ PlaceSlotAt(ctx, n, need) {
             continue
         }
         if !attempts && got < need
-            ctx.fails := Map()
+            ctx.fails := Map(), NdTighter()
         if got < need && !placedUnits.Length && walkedHere && attempts >= lv[1] && !ctx.HasOwnProp("respawned") && !ctx.HasOwnProp("hill") && !ctx.HasOwnProp("near") {
             ctx.respawned := true
             AddLog("Nothing could be placed after walking to the " curMap " spot (wrong map, or the walk went off). Back to spawn, placing from there")
@@ -6084,6 +6088,12 @@ RunBuildOrder(ctx) {
         }
         NightmareCharmTick()
         MultiLeechTick()
+        if (why := NdStepSkip(st)) = ""
+            st := NdOneStep(st, st.kind = "place" ? CountPlaced(st.slot) : 0, &why)
+        if why != "" {
+            AddLog("Step " i ": skipped, " why)
+            continue
+        }
         AddLog("Step " i ": " StepText(st))
         if st.kind = "place" {
             FreeGoneSpots(ctx)
@@ -7067,11 +7077,12 @@ ReadYellowNumber(x, y, w, h) {
 }
 
 NextToUnit(x, y, farm := false) {
-    room := MoreRoomOn(), big := room && farm
+    room := MoreRoomOn(), big := room && farm, gap := NdGap()
     for u in placedUnits {
         if UnitGone(u)
             continue
         r := big || room && (u.HasOwnProp("farm") && u.farm || u.HasOwnProp("slot") && FarmSlot(u.slot)) ? 40 : 22
+        r := Max(r, gap)
         if (u.x - x) ** 2 + (u.y - y) ** 2 < r ** 2
             return true
     }
@@ -7766,9 +7777,9 @@ TopUpUnits() {
         if !u.maxed && !u.capped && !u.lost && cfg["slots"][u.slot].up
             topPrio := Min(topPrio, cfg["slots"][u.slot].prio)
     for i, sl in cfg["slots"] {
-        if !sl.on || sl.count < 1
+        if !sl.on || sl.count < 1 || NdSlotSkip(i) != ""
             continue
-        need := SlotRoom(i, sl.count - CountPlaced(i))
+        need := SlotRoom(i, NdCap(sl.count) - CountPlaced(i))
         if need <= 0 || tries.Get(i, 0) >= 4 || A_TickCount - lastTry.Get(i, 0) < 20000
             continue
         if cfg["saveForTop"] && sl.prio > topPrio

@@ -1,5 +1,19 @@
 window.CHANGELOG = [
   {
+    v: "1.2.1",
+    date: "2026-12-31",
+    items: [
+      "NewDungeons: new page ModeConfig > Conditionals. My curses keeps track of the curses you have. You can click them yourself too, and it's emptied when the dungeon ends or you press Reset",
+      "Conditionals: with Curse of the Summoner or Curse of Isolation, the slots you pick aren't placed",
+      "Conditionals: with Curse of Solitude, each unit is placed only once",
+      "Conditionals: with Curse of Repulsion, units are placed 3x further apart, and closer together if they don't all fit",
+      "New treasure: Ice War Fan (-10% Enemy Speed). It's in Shop, Vault and Treasures",
+      "Curses and items are read better. If a curse's name is hard to read, it tries a few more times before stopping",
+      "NewDungeons Dashboard: Normal Chests and Rare Chests counted for all time, Chest rewards and Star Remnants. Room Keys is gone from there",
+      "Rooms are always picked by your Room priority. Closest to the boss is gone",
+    ],
+  },
+  {
     v: "1.2.0",
     date: "2026-12-31",
     items: [

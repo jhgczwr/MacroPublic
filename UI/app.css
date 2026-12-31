@@ -1310,7 +1310,7 @@ body.build-full #unitsTabs { display: none; }
 body:not(.dungeon-mode) .toggle[data-key="dgNoStraight"] { display: none; }
 body:not(.fool-mode) .toggle[data-key="foolNoStraight"] { display: none; }
 body.dungeon-mode #p-dash .log { min-height: 100px; flex: 1 0 100px; }
-body:is([data-mode="Infinity Castle"], [data-mode="Legend"], [data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"], [data-mode="NewDungeons"]) .loot.dun-only { display: none; }
+body:is([data-mode="Infinity Castle"], [data-mode="Legend"], [data-mode="Infinite"], [data-mode="Raid"], [data-mode="Misty Tower"]) .loot.dun-only { display: none; }
 body[data-mode="Infinity Castle"] .stat:has(#sChests) { display: none; }
 body:is([data-mode="Legend"], [data-mode="Raid"], [data-mode="Misty Tower"], [data-mode="NewDungeons"]) .stat:has(:is(#sRuns, #sRooms, #sChests, #sClears)) { display: none; }
 body[data-mode="Infinite"] .stat:has(:is(#sRate, #sRooms, #sChests)) { display: none; }
@@ -1391,7 +1391,7 @@ body:has(#p-build.on) #toasts { top: 40px; bottom: auto; }
 .treasure[data-rarity="Epic"] b { color: #8a3df0; }
 .treasure[data-rarity="Rare"] b { color: #1673d1; }
 body:not([data-mode="NewDungeons"]) .nd-only { display: none !important; }
-body[data-mode="NewDungeons"] .now > .stats { grid-template-columns: repeat(3, 1fr); }
+body[data-mode="NewDungeons"] .now > .stats { grid-template-columns: repeat(4, 1fr); }
 .seg.wide.nd-tabs { flex: 1 1 0; min-width: 0; }
 .seg.wide.nd-tabs button { height: 32px; padding: 0 6px; white-space: nowrap; }
 .nd-bar { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -1427,6 +1427,20 @@ html.nd-wide .nd-big :is(#ndShop, #ndVault, #treasureList, #rewardList) .treasur
 html.nd-wide #p-dungeon.nd-big #rewardList .treasure { height: auto; min-height: 35px; padding: 3px 8px; }
 html.nd-wide #p-dungeon.nd-big #rewardList .treasure .txt { white-space: normal; }
 .nd-big > .pane[data-nd="2"] > .toggle { display: none; }
+.nd-have { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.nd-have button { display: flex; align-items: center; gap: 7px; min-width: 0; height: 40px; padding: 3px 8px 3px 4px; border: 1px solid var(--line); border-radius: 8px; color: var(--mist); font-size: 12.5px; text-align: left; }
+.nd-have button img { width: 32px; height: 32px; border-radius: 6px; flex: none; opacity: .5; }
+.nd-have button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nd-have button:hover { color: var(--cloud); border-color: var(--acc); }
+.nd-have button.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc, var(--paper)); font-weight: 600; }
+.nd-have button.on img { opacity: 1; }
+.nd-cond + .nd-cond { margin-top: 6px; }
+.nd-always { flex: none; font-size: 12.5px; font-weight: 600; color: var(--mist); padding-right: 6px; }
+.nd-cond .toggle { flex: none; margin: 0; padding: 0; }
+.nd-slots { display: flex; gap: 4px; flex: none; }
+.nd-slots button { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); color: var(--mist); font: 600 12.5px var(--txt); }
+.nd-slots button:hover { color: var(--cloud); border-color: var(--acc); }
+.nd-slots button.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc, var(--paper)); }
 #token { position: fixed; left: calc(803px + var(--strip)); top: 32px; width: calc(620px + var(--wide)); height: 608px; z-index: 95; display: grid; place-items: center; background: var(--paper); transition: opacity .2s; }
 #token.out { opacity: 0; pointer-events: none; }
 .tk-card { width: 400px; padding: 0 28px 14px; display: flex; flex-direction: column; align-items: stretch; text-align: center; background: var(--paper); border: calc(3px * var(--lw)) solid var(--cloud); border-radius: var(--r); overflow: hidden; }

@@ -779,7 +779,6 @@ function portalSteps() {
   const li = (s) => `<li><b>${++n}</b>${esc(s)}</li>`;
   return first.map(li).join("") + `<li class="sep">After each round:</li>` + next.map(li).join("");
 }
-const ND_PICKS = ["Room priority", "Closest to the boss"];
 const ND_ROOMS = {
   "Normal Chest Room": "A chest, opened after the boss",
   "Battle Room": "Coins, and sometimes a treasure",
@@ -820,7 +819,7 @@ function renderNdKeys() {
     setVal("ndKeyRooms", (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]).join(",")); renderNdKeys();
   };
 }
-const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
+const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "ice_war_fan", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
 const ND_VAULT = ND_SHOP.filter((id) => id !== "room_key");
 function treasureOrder(key, ids, verb) {
   const el = $("#" + key), all = [...TREASURES, { name: "Room Key", effect: "Vault, Lotus Garden: 2. Others: 1", img: "room_key" }];
@@ -895,13 +894,37 @@ function curseList(key, curses, id, verb) {
   $(id + "AddBtn").onclick = add;
   box.onkeydown = (e) => { if (e.key === "Enter") add(); };
 }
+function renderNdHave() {
+  const el = $("#ndHave"); if (!el) return;
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase(), names = (x) => String(x || "").split(",").map((n) => n.trim()).filter(Boolean);
+  const have = names(S.cfg.ndHave), all = [...ND_ROOM_CURSES, ...ND_CURSES];
+  for (const n of [...have, ...names(S.cfg.ndCurseAvoid), ...names(S.cfg.ndCurseReject)])
+    if (!all.some((c) => same(c.name, n))) all.push({ name: n, text: "Added by you" });
+  const save = (l) => { setVal("ndHave", l.join(",")); renderNdHave(); };
+  el.innerHTML = all.map((c) => { const on = have.some((n) => same(n, c.name)); return `<button class="${on ? "on" : ""}" data-n="${esc(c.name)}" title="${esc(c.name + ": " + c.text)}" aria-pressed="${on}">${c.img ? `<img src="img/treasures/${c.img}.png" alt="">` : ""}<span>${esc(c.name.replace(/^Curse of (the )?/, ""))}</span></button>`; }).join("");
+  el.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const n = b.dataset.n;
+    save(have.some((x) => same(x, n)) ? have.filter((x) => !same(x, n)) : [...have, n]);
+  };
+  $("#ndHaveReset").onclick = () => save([]);
+  $$(".nd-slots[data-slots]").forEach((sl) => {
+    const key = sl.dataset.slots, slots = String(S.cfg[key] || "");
+    sl.innerHTML = [1, 2, 3, 4, 5, 6].map((k) => `<button class="${slots.includes(k) ? "on" : ""}" data-k="${k}" aria-pressed="${slots.includes(k)}" aria-label="Don't place slot ${k}">${k}</button>`).join("");
+    sl.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const k = b.dataset.k;
+      setVal(key, slots.includes(k) ? slots.replace(k, "") : [...slots, k].sort().join("")); renderNdHave();
+    };
+  });
+}
 function renderNdCurses() {
+  renderNdHave();
   curseList("ndCurseReject", ND_CURSES, "#ndCurse", "Reject");
   curseList("ndCurseAvoid", ND_ROOM_CURSES, "#ndAvoid", "Avoid");
 }
 function newDungeonsSteps() {
-  const pick = +S.cfg.ndPick ? "the one closest to the boss" : "the highest on your Room priority (ModeConfig)";
-  return ["Lobby: Dungeon", "Enter Dungeon", "zoom the map out", "rest the mouse on the rooms to see what they are", "pick a room: " + pick, "Battle (Reveal at a Crossroads, Unlock with a Room Key)", "Start Battle? Battle", "load map + play", "Next, Open Dungeon, back to step 4", "Vault and Star Room: pick from your Vault list", "Shop: buy from your list, Leave Shop", "Shrine: Reject or Accept from your curse list, unknown curses as you set", "After the Floor Boss: Open Later, Next Floor"]
+  return ["Lobby: Dungeon", "Enter Dungeon", "zoom the map out", "rest the mouse on the rooms to see what they are", "pick a room: the highest on your Room priority (ModeConfig)", "Battle (Reveal at a Crossroads, Unlock with a Room Key)", "Start Battle? Battle", "load map + play", "Next, Open Dungeon, back to step 4", "Vault and Star Room: pick from your Vault list", "Shop: buy from your list, Leave Shop", "Shrine: Reject or Accept from your curse list, unknown curses as you set", "After the Floor Boss: Open Later, Next Floor"]
     .map((s, i) => `<li><b>${i + 1}</b>${esc(s)}</li>`).join("");
 }
 function mistyTowerSteps() {
@@ -966,7 +989,6 @@ function renderMode() {
   stepper($("#portalTier"), Math.max(1, +S.cfg.portalTier || 1), 1, 15, (v) => { setVal("portalTier", v); $("#portalSteps").innerHTML = portalSteps(); if (run) setRun(run); });
   $("#portalSteps").innerHTML = portalSteps();
   $("#newDungeonsSub").classList.toggle("open", isNewDungeons());
-  seg($("#segNdPick"), ND_PICKS, +S.cfg.ndPick ? 1 : 0, (i) => { setVal("ndPick", i); $("#newDungeonsSteps").innerHTML = newDungeonsSteps(); });
   $("#newDungeonsSteps").innerHTML = newDungeonsSteps();
   $("#mistyTowerSub").classList.toggle("open", isMistyTower());
   seg($("#segMtEnd"), ["Next Floor / Retry", "Return to lobby"], +S.cfg.mtLobby ? 1 : 0, (i) => { setVal("mtLobby", i); $("#mistyTowerSteps").innerHTML = mistyTowerSteps(); });
@@ -1038,6 +1060,7 @@ const TREASURES = [
   { name: "Power Scouter", rarity: "Epic", effect: "Boosted Elements are 40% stronger", img: "power_scouter" },
   { name: "Katana", rarity: "Epic", effect: "+15% Attack", img: "katana" },
   { name: "Burning Horn", rarity: "Epic", effect: "Burns deal +60% to Bleeding enemies", img: "burning_horn" },
+  { name: "Ice War Fan", rarity: "Epic", effect: "-10% Enemy Speed (max -50% in total)", img: "ice_war_fan" },
   { name: "Devil Chainsaw", rarity: "Epic", effect: "Bleeding enemies take +75% damage", img: "devil_chainsaw" },
   { name: "Yumi", rarity: "Epic", effect: "+20% Range", img: "yumi" },
   { name: "Kunai", rarity: "Rare", effect: "+8% Attack", img: "kunai" },
@@ -1071,7 +1094,7 @@ function renderTreasures() {
   };
 }
 const CFG_HAS = ["Dungeon", "NewDungeons", "Fool's Hunt", "Nightmare"];
-const ND_TABS = ["Rooms & Curses", "Shop", "Vault", "Treasures"];
+const ND_TABS = ["Rooms & Curses", "Shop", "Vault", "Treasures", "Conditionals"];
 let ndTab = 0, ndBig = false;
 try { ndTab = Math.min(ND_TABS.length - 1, Math.max(0, +localStorage.getItem("ndPage") || 0)); } catch (e) { ndTab = 0; }
 try { ndBig = localStorage.getItem("ndBig") === "1"; } catch (e) { ndBig = false; }
@@ -1086,9 +1109,9 @@ function renderNdTab() {
   const on = isNewDungeons();
   seg($("#segNdTab"), ND_TABS, ndTab, (i) => { ndTab = i; try { localStorage.setItem("ndPage", i); } catch (e) { ndTab = i; } renderNdTab(); });
   $$("#p-dungeon [data-nd]").forEach((el) => el.classList.toggle("cfg-hide", !on || +el.dataset.nd !== ndTab));
-  $("#p-dungeon").classList.toggle("nd-big", on && ndBig && ndTab > 0);
+  $("#p-dungeon").classList.toggle("nd-big", on && ndBig && ndTab > 0 && ndTab < 4);
   const b = $("#ndBigBtn");
-  b.classList.toggle("cfg-hide", ndTab === 0);
+  b.classList.toggle("cfg-hide", ndTab === 0 || ndTab === 4);
   b.innerHTML = icon(ndBig ? "x" : "maximize") + (ndBig ? "Make smaller" : "Make bigger");
   b.setAttribute("aria-pressed", ndBig);
   b.onclick = () => { ndBig = !ndBig; try { localStorage.setItem("ndBig", ndBig ? "1" : "0"); } catch (e) { b.blur(); } renderNdTab(); };
@@ -2302,6 +2325,7 @@ window.ui = {
   log(time, msg) { logLine(time, msg); },
   timers(list) { heroTimers = (list || []).map(([name, left, gap, n]) => ({ name, due: Date.now() + Math.max(0, +left || 0), gap: +gap || 0, n: +n || 0 })); renderHeroTimers(); },
   result(r) { komaResult(r); },
+  ndHave(text) { S.cfg.ndHave = text; renderNdHave(); },
   wide(px) { document.documentElement.classList.toggle("nd-wide", +px > 0); document.documentElement.style.setProperty("--wide", (+px || 0) + "px"); },
   strip(on) { document.documentElement.classList.toggle("strip", !!+on); },
   step(text) { komaAt(text); $("#heroStep").innerHTML = text ? "<b>" + esc(text.charAt(0).toUpperCase() + text.slice(1)) + "</b>" : ""; },
@@ -2315,7 +2339,8 @@ window.ui = {
     $("#sClears").textContent = o.inf ? (+o.infBest || "–") : o.ic ? o.floors : o.dungeons;
     $("#sClears").nextElementSibling.textContent = o.inf ? "Best wave" : o.ic ? "Floors" : "Dungeons";
     $("#sHour").textContent = o.perHour;
-    $("#sNdKeys").textContent = o.ndKeys === undefined || o.ndKeys === "" ? "–" : o.ndKeys;
+    $("#sNdNormal").textContent = Number(o.ndNormal || 0).toLocaleString();
+    $("#sNdRare").textContent = Number(o.ndRare || 0).toLocaleString();
     $("#heroTime").textContent = o.elapsed ? (o.inf ? `${o.infRuns} round${+o.infRuns === 1 ? "" : "s"}. ` : `${o.wins} won, ${o.losses} lost. `) + `Running for ${o.elapsed}` : "";
   },
   loot(list) {

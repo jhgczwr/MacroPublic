@@ -109,7 +109,6 @@
           <ol class="mode-steps" id="portalSteps" data-tip="What Portals mode does, in order. After the first portal it keeps going round the 'after the round' steps"></ol>
         </div></div>
         <div class="mode-sub" id="newDungeonsSub"><div class="mode-sub-in">
-          <div class="lbl" style="flex:none">Pick</div><div class="seg wide" id="segNdPick" style="flex:1" data-tip="Room priority: the room highest on your list in ModeConfig. Closest to the boss: the room nearest to the boss, whatever it is. Rooms you switched off are only used when nothing else is left"></div>
           <ol class="mode-steps" id="newDungeonsSteps" data-tip="What NewDungeons mode does, in order. It stops with a Discord message when you have no Dungeon Keys left"></ol>
         </div></div>
         <div class="mode-sub" id="mistyTowerSub"><div class="mode-sub-in">
@@ -173,7 +172,8 @@
         <div class="pane stat dun-only nm-hide"><b id="sChests">0</b><span>Chests</span></div>
         <div class="pane stat dun-only nm-hide"><b id="sClears">0</b><span>Dungeons</span></div>
         <div class="pane stat dun-only nm-hide"><b id="sHour">–</b><span>Per hour</span></div>
-        <div class="pane stat nd-only" data-tip="Room Keys you have in this dungeon. Read each time the macro opens the dungeon map. ? = it couldn't read the number"><b id="sNdKeys">–</b><span>Room Keys</span></div>
+        <div class="pane stat nd-only" data-tip="Normal Chests the macro opened after the Final Boss, all time (not just since Start). Kept in Settings\totals.ini"><b id="sNdNormal">0</b><span>Normal Chests</span></div>
+        <div class="pane stat nd-only" data-tip="Rare Chests the macro opened after the Final Boss, all time (not just since Start). Kept in Settings\totals.ini"><b id="sNdRare">0</b><span>Rare Chests</span></div>
       </div>
       </div>
 
@@ -403,6 +403,19 @@
         <label class="toggle" data-key="ndCurseSkip"><span>Skip unknown curses<small>On: stays out of a room with a curse that isn't here. Off: stops the macro</small></span><i class="switch"></i></label>
         <div class="list" id="ndAvoid"></div>
         <div class="row" style="margin-top:6px"><input type="text" id="ndAvoidAdd" maxlength="40" placeholder="Curse of ..." aria-label="Curse to avoid" style="flex:1" data-tip="Type the curse's name as the game shows it when you rest the mouse on its icon"><button class="btn sm" id="ndAvoidAddBtn"><svg class="i" data-icon="plus"></svg>Add</button></div>
+      </div>
+      <div class="pane" data-cfg="NewDungeons" data-nd="4">
+        <div class="row"><h3 style="flex:1;margin:0">My curses</h3><button class="btn sm" id="ndHaveReset" data-tip="Empties the list"><svg class="i" data-icon="rotate-ccw"></svg>Reset</button></div>
+        <p class="sub" style="margin-top:4px">The curses you have in this dungeon. The macro highlights the ones it gets. Click one to add or remove it yourself. It's only emptied when the dungeon ends or you press Reset</p>
+        <div class="nd-have" id="ndHave"></div>
+      </div>
+      <div class="pane" data-cfg="NewDungeons" data-nd="4">
+        <h3>Conditionals</h3>
+        <p class="sub">What the macro does differently while you have a curse in My curses</p>
+        <div class="item tall treasure nd-cond" id="ndCondSummon"><img src="img/treasures/curse_summoner.png" alt=""><span class="txt">Curse of the Summoner<small>Don't place my summoners. Click their slots</small></span><span class="nd-slots" data-slots="ndSummonSlots"></span><label class="toggle" data-key="ndCurseUnits" aria-label="Use this conditional" data-tip="On: every build order step of the highlighted slots is skipped while Curse of the Summoner is in My curses"><i class="switch"></i></label></div>
+        <div class="item tall treasure nd-cond" id="ndCondIso"><img src="img/treasures/curse_isolation.png" alt=""><span class="txt">Curse of Isolation<small>Don't place my buffers. Click their slots</small></span><span class="nd-slots" data-slots="ndIsoSlots"></span><label class="toggle" data-key="ndIsoUnits" aria-label="Use this conditional" data-tip="On: every build order step of the highlighted slots is skipped while Curse of Isolation is in My curses"><i class="switch"></i></label></div>
+        <div class="item tall treasure nd-cond" data-tip="While Curse of Solitude is in My curses, each slot is placed once. A build order like 1 3 3 3 becomes 1 3"><img src="img/treasures/curse_solitude.png" alt=""><span class="txt">Curse of Solitude<small>Places only 1 of each unit</small></span><b class="nd-always">Always on</b></div>
+        <div class="item tall treasure nd-cond" data-tip="While Curse of Repulsion is in My curses, the macro leaves 3x as much space between units. If they don't all fit like that, it puts them closer together"><img src="img/treasures/curse_repulsion.png" alt=""><span class="txt">Curse of Repulsion<small>Units are 3x as big, so it places them further apart</small></span><b class="nd-always">Always on</b></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="3">
         <h3>Treasures</h3>

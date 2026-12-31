@@ -48,7 +48,8 @@ function showPage(id) {
   $$(".nav").forEach((n) => n.classList.toggle("on", n.dataset.page === id));
   $$(".page").forEach((p) => p.classList.toggle("on", p.id === "p-" + id));
   try { localStorage.setItem("page", id); } catch (e) {}
-  if (id === "spots") send("spots", { map: spotMap });
+  if (id === "spots") { send("spots", { map: spotMap }); send("spotDetect", { fresh: 1 }); }
+  else spotViewClose();
   if (id === "dungeon" && S) renderCfg();
 }
 
@@ -56,7 +57,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd]");
   if (!b) return;
   const cmd = b.dataset.cmd;
-  if (["spotPick", "spotClear", "recordWalk", "pickWalk", "testWalk", "clearWalk"].includes(cmd)) send(cmd, { map: spotMap });
+  if (["spotPick", "spotClear", "shotClear", "recordPlace", "recordWalk", "pickWalk", "testWalk", "clearWalk"].includes(cmd)) send(cmd, { map: spotMap });
   else send(cmd);
 });
 
@@ -654,8 +655,66 @@ $("#bBig").onclick = () => bigEditor(!document.body.classList.contains("build-fu
 
 function renderSpotsPage() {
   $("#spotMap").innerHTML = S.maps.map((m) => `<option ${m === spotMap ? "selected" : ""}>${esc(m)}</option>`).join("");
-  $("#spotMap").onchange = (e) => { spotMap = e.target.value; send("spots", { map: spotMap }); };
+  $("#spotMap").onchange = (e) => spotMapSet(e.target.value);
 }
+
+let spotShot = "", spotPts = [], spotMode = "";
+const spotIdle = () => run === "idle" || run === "stopped";
+function spotMapSet(name) {
+  spotViewClose();
+  spotMap = name; spotShot = ""; spotPts = [];
+  $("#spotMap").value = name;
+  spotThumbDraw();
+  send("spots", { map: name });
+}
+function spotThumbDraw() {
+  const b = $("#spotThumb"), img = $("img", b);
+  b.classList.toggle("none", !spotShot);
+  img.hidden = !spotShot; $("span", b).hidden = !!spotShot;
+  if (spotShot) img.src = spotShot; else img.removeAttribute("src");
+}
+function spotDotsDraw() {
+  $("#spotDots").innerHTML = spotPts.map((p, i) => `<i data-i="${i}" style="left:${p[0]}px;top:${p[1]}px">${i + 1}</i>`).join("");
+}
+function spotViewOpen(mode) {
+  if (!spotShot) return toast(mode === "pick" ? "No picture of this map yet. Use Walk there and place, or Test the walk, to take one" : "No picture of this map yet. The macro takes one after its camera and walk", "bad");
+  if (!spotIdle()) return toast("Stop the macro first", "bad");
+  spotMode = mode;
+  const v = $("#spotView");
+  $("img", v).src = spotShot;
+  v.classList.toggle("pick", mode === "pick");
+  $("#spotTip").textContent = mode === "pick" ? "Click to add a spot. Right-click a spot to remove it. Esc when you're done" : "Click to close";
+  spotDotsDraw();
+  v.hidden = false;
+  $("#recMap span").textContent = mode === "pick" ? "Done" : "Choose on the map";
+  send("spotView", { on: 1 });
+}
+function spotViewHide() {
+  spotMode = "";
+  $("#spotView").hidden = true;
+  $("#recMap span").textContent = "Choose on the map";
+}
+function spotViewClose() {
+  if (!spotMode) return;
+  send("spotView", { on: 0 });
+}
+$("#spotThumb").onclick = () => spotMode ? spotViewClose() : spotViewOpen("view");
+$("#recMap").onclick = () => spotMode === "pick" ? spotViewClose() : spotViewOpen("pick");
+$("#spotView").addEventListener("click", (e) => {
+  if (spotMode !== "pick") return spotViewClose();
+  if (e.target.closest("#spotDots i")) return;
+  const r = $("#spotView").getBoundingClientRect();
+  send("spotAdd", { map: spotMap, x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) });
+});
+$("#spotView").addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  const d = e.target.closest("#spotDots i");
+  if (d && spotMode === "pick") send("spotEdit", { map: spotMap, i: +d.dataset.i + 1, a: "del" });
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") spotViewClose(); });
+setInterval(() => {
+  if (S && !spotMode && spotIdle() && !document.hidden && $(".page.on")?.id === "p-spots") send("spotDetect", { fresh: 0 });
+}, 4000);
 
 const MODES = ["Dungeon", "Infinity Castle", "Fool's Hunt", "Legend", "Infinite", "Raid", "Portal", "Misty Tower", "Nightmare"];
 const isLegend = () => S.cfg.mode === "Legend";
@@ -1850,7 +1909,8 @@ document.addEventListener("mouseover", (e) => {
   const r = t.getBoundingClientRect(), w = HOVER_TIP.offsetWidth, h = HOVER_TIP.offsetHeight;
   let y = r.top - h - 8;
   if (y < 6) y = r.bottom + 8;
-  const x = Math.max(6, Math.min(document.documentElement.clientWidth - w - 6, r.left + r.width / 2 - w / 2));
+  const side = $("#side").getBoundingClientRect().left, from = r.left >= side ? side + 6 : 6;
+  const x = Math.max(from, Math.min(document.documentElement.clientWidth - w - 6, r.left + r.width / 2 - w / 2));
   HOVER_TIP.style.left = x + "px"; HOVER_TIP.style.top = y + "px";
 });
 document.addEventListener("mousedown", () => HOVER_TIP.classList.remove("show"));
@@ -2121,8 +2181,16 @@ window.ui = {
     renderNmSpotsEd();
   },
   teams(info) { S.teams = info; renderTeams(); renderBuild(); if (ramLast) window.ui.ram(ramLast); },
-  spots(map, list, walkKind, walkText) {
+  spotMap(name) {
+    if (!S || !S.maps.includes(name) || name === spotMap) return;
+    spotMapSet(name);
+  },
+  spotShot(map, url) { if (map === spotMap) { spotShot = url; spotThumbDraw(); } },
+  spotViewOff() { spotViewHide(); },
+  spots(map, list, walkKind, walkText, shot) {
     if (map !== spotMap) return;
+    spotPts = list; spotShot = shot || "";
+    spotThumbDraw(); spotDotsDraw();
     const el = $("#spotList");
     el.innerHTML = list.length ? list.map((p, i) => `
       <div class="item drag" data-i="${i}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span><span class="txt">x ${p[0]}, y ${p[1]}</span>

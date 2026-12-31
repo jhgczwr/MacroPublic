@@ -108,6 +108,21 @@ kbd {
 #holeHint p { color: var(--mist); }
 #holeHint .big { margin-top: 18px; }
 body.has-roblox #holeHint { display: none; }
+#spotView { position: absolute; left: 3px; top: 1px; width: 798px; height: 599px; overflow: hidden; background: #000; pointer-events: auto; user-select: none; cursor: zoom-out; }
+#spotView[hidden] { display: none; }
+#spotView.pick { cursor: crosshair; }
+#spotView > img { position: absolute; left: 0; top: 0; display: block; }
+#spotDots { position: absolute; inset: 0; pointer-events: none; }
+#spotDots i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--acc); color: #0a0a0c; font: 700 11px/22px var(--txt); font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 0, 0, .65); }
+#spotView.pick #spotDots i { pointer-events: auto; cursor: pointer; }
+#spotTip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(0, 0, 0, .82); color: #fff; font: 600 13px var(--txt); white-space: nowrap; pointer-events: none; }
+.spot-top { display: flex; gap: 10px; align-items: stretch; }
+.spot-top #spotList { flex: 1; min-width: 0; height: 132px; }
+#spotThumb { flex: none; width: 176px; height: 132px; padding: 0; overflow: hidden; display: grid; place-items: center; border: calc(1.5px * var(--lw)) solid var(--cloud); border-radius: var(--rs); background: var(--paper); color: var(--mist); font-size: 12.5px; cursor: zoom-in; }
+#spotThumb img { width: 100%; height: 100%; object-fit: cover; }
+#spotThumb img[hidden], #spotThumb span[hidden] { display: none; }
+#spotThumb span { padding: 0 14px; }
+#spotThumb.none { cursor: default; border-style: dashed; }
 
 .fool-note { display: none; color: var(--mist); font-size: 13px; border-color: color-mix(in srgb, var(--petal) 40%, transparent); }
 .fool-note b { color: var(--petal); }

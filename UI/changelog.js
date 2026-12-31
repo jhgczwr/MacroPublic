@@ -1,5 +1,16 @@
 window.CHANGELOG = [
   {
+    v: "1.1.4",
+    date: "2026-12-30",
+    items: [
+      "Spots: switches to the map you're on by itself",
+      "Spots: the macro saves a picture of each map after its camera and walk. Click it to see it in full size and plan your units",
+      "Spots: new Record Placement box. Choose spots on the map picture, or let it walk there first and record the units you place",
+      "Spots: Clear map now clears the map picture. The new Clear placement units button clears your spots",
+      "Hover text no longer gets cut off by the game window",
+    ],
+  },
+  {
     v: "1.1.1",
     date: "2026-12-27",
     items: [

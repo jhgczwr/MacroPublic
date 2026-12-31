@@ -4068,7 +4068,9 @@ SetupCamera() {
     CloseChat()
     if NightmareMode()
         NightmareCamFirst()
+    SpotMapShow(curMap)
     GoToSpot(curMap)
+    SpotShotAuto(curMap)
 }
 
 NightmareCamFirst() {

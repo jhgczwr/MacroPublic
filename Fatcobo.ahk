@@ -20,6 +20,7 @@ SplashDiagStart()
 #Include %A_ScriptDir%\Lib\MultiFarm.ahk
 #Include %A_ScriptDir%\Lib\DebugRec.ahk
 #Include %A_ScriptDir%\Lib\PauseCard.ahk
+#Include %A_ScriptDir%\Lib\SpotMap.ahk
 #Include %A_ScriptDir%\Lib\ChestRead.ahk
 #Include %A_ScriptDir%\Lib\AutoUpdate.ahk
 #Include %A_ScriptDir%\Lib\Token.ahk
@@ -160,6 +161,7 @@ ShotNow() {
         Notify("Roblox isn't open", "bad")
         return
     }
+    SpotViewSet(false)
     try {
         DirCreate A_ScriptDir "\Logs"
         WinGetPos &wx, &wy, &ww, &wh, RBX
@@ -664,6 +666,11 @@ HandleMessage(msg) {
         case "spotEdit": SpotEdit(mp, m.Get("i", 0), m.Get("a", ""))
         case "spotMove": SpotMove(mp, m.Get("from", 0), m.Get("to", 0))
         case "spotClear": SpotClear(mp)
+        case "spotAdd": SpotAdd(mp, m.Get("x", ""), m.Get("y", ""))
+        case "spotView": SpotViewSet(m.Get("on", 0))
+        case "spotDetect": SpotDetect(m.Get("fresh", 0))
+        case "shotClear": SpotShotClear(mp)
+        case "recordPlace": RecordPlacement(mp)
         case "recordWalk": RecordWalk(mp)
         case "pickWalk": PickWalk(mp)
         case "testWalk": TestWalk(mp)
@@ -706,6 +713,7 @@ PageReady() {
     SplashDiag("PageReady start")
     uiReady := true
     UI("init", UiState())
+    SpotViewSet(false)
     UI("strip", STRIP ? 1 : 0)
     for js in uiQueue
         if InStr(js, "ui.toast(") = 1
@@ -900,14 +908,14 @@ GuiMoved(wParam, lParam, msg, hwnd) {
 }
 
 CheckRoblox() {
-    global robloxShown
+    global robloxShown, spotHole
     if splashUp
         return
-    on := WinExist(RBX) ? 1 : 0
-    if on = robloxShown
+    on := WinExist(RBX) ? 1 : 0, seeThru := on && !spotView ? 1 : 0
+    if on = robloxShown && seeThru = spotHole
         return
-    robloxShown := on
-    if on {
+    robloxShown := on, spotHole := seeThru
+    if seeThru {
         rgn := DllCall("CreateRectRgn", "Int", 0, "Int", 0, "Int", GUI_W, "Int", guiH, "Ptr")
         cut := DllCall("CreateRectRgn", "Int", HOLE[1], "Int", HOLE[2], "Int", HOLE[3], "Int", HOLE[4], "Ptr")
         DllCall("CombineRgn", "Ptr", rgn, "Ptr", rgn, "Ptr", cut, "Int", 4)
@@ -1000,6 +1008,7 @@ PearlsMap() => Map("session", stat.pearls, "last", stat.lastPearls, "rounds", st
     "all", AllTimePearls())
 
 UpdateMapLabel() {
+    SpotMapSeen(curMap)
     if ICMode()
         UI("map", curMap, 0, dungeonTotal, icFloor, icFloors, "", cfg["icHard"] ? "Hard" : "Normal")
     else if InfRound()
@@ -1013,6 +1022,7 @@ Notify(msg, kind := "") => UI("toast", msg, kind)
 GridShot() {
     if !WinExist(RBX)
         return Notify("Open Roblox first (F1 snaps it in), then take the picture", "bad")
+    SpotViewSet(false)
     if CaptureGamePng(A_ScriptDir "\Settings\grid_bg.png")
         UI("gridBg", GridBgUrl())
     else
@@ -1028,6 +1038,7 @@ StartMacro(*) {
         Notify("Open Roblox first")
         return
     }
+    SpotViewSet(false)
     SaveConfig()
     running := true, paused := false
     stat.runs := 0, stat.wins := 0, stat.losses := 0, stat.rooms := 0, stat.chests := 0, stat.dungeons := 0
@@ -1109,6 +1120,7 @@ TogglePause(*) {
 }
 
 FixWindowNow(*) {
+    SpotViewSet(false)
     MultiTakeMain()
     if !WinExist(RBX)
         return Notify("Open Roblox first")
@@ -1297,7 +1309,7 @@ SendSpots(name) {
         kind := "builtin", text := "Using the built-in walk for " name ". Record your own to replace it."
     } else
         kind := "none", text := "No walk. Units are placed from where you spawn."
-    UI("spots", name, pts, kind, text)
+    UI("spots", name, pts, kind, text, SpotShotUrl(name))
 }
 
 SpotPick(name) {
@@ -1305,6 +1317,7 @@ SpotPick(name) {
         return Notify("Stop the macro first")
     if name = "" || name = "Unknown"
         return Notify("Pick the map first")
+    SpotViewSet(false)
     if p := PickPoint() {
         SpotsOf(name).Push(p)
         SaveConfig()
@@ -1343,7 +1356,7 @@ SpotClear(name) {
     if !SpotsOf(name).Length
         return Notify("No spots on " name)
     MG.Opt("+OwnDialogs")
-    if MsgBox("Remove all spots for " name "?", "Clear map", "YesNo Icon!") != "Yes"
+    if MsgBox("Remove all placement spots for " name "?", "Clear placement units", "YesNo Icon!") != "Yes"
         return
     cfg["spots"][PlaceKey(name)] := []
     SaveConfig()
@@ -1360,6 +1373,7 @@ RecordWalk(name) {
         return Notify("Pick the map first")
     if !WinExist(RBX)
         return Notify("Open Roblox and load into " name " first")
+    SpotViewSet(false)
     manualRun := true, cancelManual := false
     az := cfg.Has("keyboard") && cfg["keyboard"] = "AZERTY"
     keysWatched := az ? ["z", "q", "s", "d", "Space"] : ["w", "a", "s", "d", "Space"]
@@ -1407,6 +1421,7 @@ RecordWalk(name) {
             cfg["walks"][PlaceKey(name)] := (face >= 0 ? "face:" face "," : "") route
             SaveConfig()
             AddLog("Saved a walk for " PlaceKey(name) (face >= 0 ? " (camera facing " FaceName(face) " on the minimap)" : ""))
+            SpotShotDrop(name)
             Notify("Walk saved for " PlaceKey(name))
         }
     } catch as err {
@@ -1426,6 +1441,7 @@ PickWalk(name) {
         return Notify("Pick the map first")
     if !WinExist(RBX)
         return Notify("Open Roblox and load into " name " first")
+    SpotViewSet(false)
     manualRun := true, cancelManual := false
     try {
         FocusRoblox()
@@ -1435,6 +1451,7 @@ PickWalk(name) {
             cfg["walks"][PlaceKey(name)] := "click:" p.x "," p.y
             SaveConfig()
             AddLog("Saved a Click to Move walk for " PlaceKey(name))
+            SpotShotDrop(name)
             Notify("Walk saved: it clicks there with Click to Move", "good")
         }
     } catch as err
@@ -1450,10 +1467,12 @@ TestWalk(name) {
         return WalkBusy()
     if !WinExist(RBX)
         return Notify("Open Roblox first")
+    SpotViewSet(false)
     manualRun := true, cancelManual := false
     try {
         FocusRoblox()
         GoToSpot(name, true, true)
+        SpotShotAuto(name, true)
     } catch as err {
         AddLog("Test walk failed: " err.Message)
     }
@@ -1480,6 +1499,7 @@ CamTestRun(what, steps, gap, item := "") {
             return
     } else if !IndexOf(["lineup", "tp", "tplineup", "prioread", "prioset"], what)
         return
+    SpotViewSet(false)
     manualRun := true, cancelManual := false
     UI("dbgBusy", 1)
     cur := 0
@@ -1611,6 +1631,7 @@ CamTestDeg(a) {
 
 ClearWalk(name) {
     if cfg["walks"].Has(PlaceKey(name)) {
+        SpotShotDrop(name)
         cfg["walks"].Delete(PlaceKey(name))
         SaveConfig()
         Notify("Walk cleared for " name)
@@ -1774,6 +1795,7 @@ BackupConfig() {
 SaveShot(*) {
     if !WinExist(RBX)
         return Notify("Open Roblox first")
+    SpotViewSet(false)
     Snap()
     WinGetPos &wx, &wy, &ww, &wh, RBX
     file := A_ScriptDir "\Logs\screen_" FormatTime(, "yyyyMMdd_HHmmss") ".bmp"

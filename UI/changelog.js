@@ -1,5 +1,14 @@
 window.CHANGELOG = [
   {
+    v: "1.1.5",
+    date: "2026-12-30",
+    items: [
+      "Spots: Pick a spot now opens the enlarged map. Click to add spots, and it stays open until you press Done or Esc. If there's no picture of the map yet, you pick in Roblox like before",
+      "Spots: move a spot you already have by dragging it on the enlarged map",
+      "Spots: smaller dots on the enlarged map",
+    ],
+  },
+  {
     v: "1.1.4",
     date: "2026-12-30",
     items: [

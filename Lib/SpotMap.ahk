@@ -144,6 +144,22 @@ SpotAdd(name, x, y) {
     SendSpots(name)
 }
 
+SpotSet(name, i, x, y) {
+    if name = "" || name = "Unknown" || !IsInteger(i) || !IsInteger(x) || !IsInteger(y)
+        return
+    list := SpotsOf(name)
+    if i < 1 || i > list.Length
+        return
+    x := ClampInt(x, 0, 799, 400), y := ClampInt(y, 0, 598, 300)
+    if NoPlace(x, y)
+        Notify("That's on a button or the unit bar, pick another place", "bad")
+    else {
+        list[i] := {x: x, y: y}
+        SaveSoon()
+    }
+    SendSpots(name)
+}
+
 RecordPlacement(name) {
     global manualRun, cancelManual
     if running || manualRun

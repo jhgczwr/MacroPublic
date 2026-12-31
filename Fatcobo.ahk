@@ -667,6 +667,7 @@ HandleMessage(msg) {
         case "spotMove": SpotMove(mp, m.Get("from", 0), m.Get("to", 0))
         case "spotClear": SpotClear(mp)
         case "spotAdd": SpotAdd(mp, m.Get("x", ""), m.Get("y", ""))
+        case "spotSet": SpotSet(mp, m.Get("i", 0), m.Get("x", ""), m.Get("y", ""))
         case "spotView": SpotViewSet(m.Get("on", 0))
         case "spotDetect": SpotDetect(m.Get("fresh", 0))
         case "shotClear": SpotShotClear(mp)

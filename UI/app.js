@@ -57,6 +57,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd]");
   if (!b) return;
   const cmd = b.dataset.cmd;
+  if (cmd === "spotPick" && (spotMode || spotShot)) return spotMode === "pick" ? spotViewClose() : spotViewOpen("pick");
   if (["spotPick", "spotClear", "shotClear", "recordPlace", "recordWalk", "pickWalk", "testWalk", "clearWalk"].includes(cmd)) send(cmd, { map: spotMap });
   else send(cmd);
 });
@@ -676,6 +677,11 @@ function spotThumbDraw() {
 function spotDotsDraw() {
   $("#spotDots").innerHTML = spotPts.map((p, i) => `<i data-i="${i}" style="left:${p[0]}px;top:${p[1]}px">${i + 1}</i>`).join("");
 }
+function spotBtnText() {
+  const on = spotMode === "pick";
+  $("#recMap span").textContent = on ? "Done" : "Choose on the map";
+  $("#spotPickBtn span").textContent = on ? "Done" : "Pick a spot";
+}
 function spotViewOpen(mode) {
   if (!spotShot) return toast(mode === "pick" ? "No picture of this map yet. Use Walk there and place, or Test the walk, to take one" : "No picture of this map yet. The macro takes one after its camera and walk", "bad");
   if (!spotIdle()) return toast("Stop the macro first", "bad");
@@ -683,16 +689,16 @@ function spotViewOpen(mode) {
   const v = $("#spotView");
   $("img", v).src = spotShot;
   v.classList.toggle("pick", mode === "pick");
-  $("#spotTip").textContent = mode === "pick" ? "Click to add a spot. Right-click a spot to remove it. Esc when you're done" : "Click to close";
+  $("#spotTip").textContent = mode === "pick" ? "Click to add a spot, drag one to move it, right-click to remove it. Esc when you're done" : "Click to close. Press Pick a spot to add spots here";
   spotDotsDraw();
   v.hidden = false;
-  $("#recMap span").textContent = mode === "pick" ? "Done" : "Choose on the map";
+  spotBtnText();
   send("spotView", { on: 1 });
 }
 function spotViewHide() {
   spotMode = "";
   $("#spotView").hidden = true;
-  $("#recMap span").textContent = "Choose on the map";
+  spotBtnText();
 }
 function spotViewClose() {
   if (!spotMode) return;
@@ -702,10 +708,37 @@ $("#spotThumb").onclick = () => spotMode ? spotViewClose() : spotViewOpen("view"
 $("#recMap").onclick = () => spotMode === "pick" ? spotViewClose() : spotViewOpen("pick");
 $("#spotView").addEventListener("click", (e) => {
   if (spotMode !== "pick") return spotViewClose();
-  if (e.target.closest("#spotDots i")) return;
+  if (spotDragged || e.target.closest("#spotDots i")) return;
   const r = $("#spotView").getBoundingClientRect();
   send("spotAdd", { map: spotMap, x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) });
 });
+let spotDrag = null, spotDragged = false;
+$("#spotView").addEventListener("pointerdown", (e) => {
+  spotDragged = false; spotDrag = null;
+  const d = e.target.closest("#spotDots i"), p = d && spotPts[+d.dataset.i];
+  if (!p || spotMode !== "pick" || e.button) return;
+  spotDrag = { d, i: +d.dataset.i, sx: e.clientX, sy: e.clientY, px: p[0], py: p[1], x: p[0], y: p[1], map: spotMap };
+  d.setPointerCapture(e.pointerId);
+});
+$("#spotView").addEventListener("pointermove", (e) => {
+  const g = spotDrag;
+  if (!g) return;
+  if (!spotDragged && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 3) return;
+  spotDragged = true;
+  const r = $("#spotView").getBoundingClientRect();
+  g.x = Math.round(Math.min(r.width - 1, Math.max(0, g.px + e.clientX - g.sx)));
+  g.y = Math.round(Math.min(r.height - 1, Math.max(0, g.py + e.clientY - g.sy)));
+  g.d.classList.add("drag");
+  g.d.style.left = g.x + "px"; g.d.style.top = g.y + "px";
+});
+$("#spotView").addEventListener("pointerup", () => {
+  const g = spotDrag;
+  spotDrag = null;
+  if (!g || !spotDragged) return;
+  g.d.classList.remove("drag");
+  if (spotMode === "pick" && g.map === spotMap) send("spotSet", { map: g.map, i: g.i + 1, x: g.x, y: g.y });
+});
+$("#spotView").addEventListener("pointercancel", () => { spotDrag = null; spotDotsDraw(); });
 $("#spotView").addEventListener("contextmenu", (e) => {
   e.preventDefault();
   const d = e.target.closest("#spotDots i");

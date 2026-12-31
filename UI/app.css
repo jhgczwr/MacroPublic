@@ -113,8 +113,9 @@ body.has-roblox #holeHint { display: none; }
 #spotView.pick { cursor: crosshair; }
 #spotView > img { position: absolute; left: 0; top: 0; display: block; }
 #spotDots { position: absolute; inset: 0; pointer-events: none; }
-#spotDots i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--acc); color: #0a0a0c; font: 700 11px/22px var(--txt); font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 0, 0, .65); }
-#spotView.pick #spotDots i { pointer-events: auto; cursor: pointer; }
+#spotDots i { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--acc); color: #0a0a0c; font: 700 10px/16px var(--txt); font-style: normal; text-align: center; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px rgba(0, 0, 0, .65); }
+#spotView.pick #spotDots i { pointer-events: auto; cursor: grab; touch-action: none; }
+#spotView.pick #spotDots i.drag { cursor: grabbing; z-index: 1; }
 #spotTip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(0, 0, 0, .82); color: #fff; font: 600 13px var(--txt); white-space: nowrap; pointer-events: none; }
 .spot-top { display: flex; gap: 10px; align-items: stretch; }
 .spot-top #spotList { flex: 1; min-width: 0; height: 132px; }

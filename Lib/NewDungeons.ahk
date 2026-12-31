@@ -251,6 +251,40 @@ NdNextUp() => ColorShare(276, 379, 366, 385, NdGreen) >= 0.7 && ColorShare(180, 
     && ColorShare(392, 379, 480, 409, IsDarkish) >= 0.7
 
 NdMidGreen() => ColorShare(356, 426, 444, 432, NdGreen) >= 0.7
+NdDepthsUp() => NdMenuUp() && ColorShare(332, 372, 372, 396, NdGreen) >= 0.7 && ColorShare(428, 372, 468, 396, NdGreen) >= 0.7
+NdNewUp() {
+    if !NdMenuUp()
+        return false
+    top := 0, low := 0
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop 57 {
+            x := 342 + A_Index * 2
+            loop 5 {
+                NdRgb(scr, ox + x, oy + 429 + A_Index, &r, &g, &b), top += Min(r, g, b) >= 200
+                NdRgb(scr, ox + x, oy + 444 + A_Index, &r, &g, &b), low += Min(r, g, b) >= 200
+            }
+        }
+    }
+    return top >= 35 && low >= 35
+}
+NdEndUp() => NdMidGreen() && ColorShare(476, 426, 564, 432, NdYellow) >= 0.6 && ColorShare(244, 426, 332, 432, NdRed) < 0.2
+NdTitleGold(r, g, b) => r >= 200 && g >= 150 && b <= 130
+NdLastRow() {
+    lines := 0
+    loop 30 {
+        y := 232 + A_Index * 3
+        if ColorShare(540, y, 588, y, NdPurple) >= 0.4
+            lines++
+        else {
+            if lines >= 3
+                return y - 2 - lines * 3 // 2
+            lines := 0
+        }
+    }
+    return 0
+}
+NdLastUp() => !NdMidGreen() && !NdOverUp() && ColorShare(184, 180, 364, 202, NdTitleGold) >= 0.15 && NdLastRow() > 0
 NdFloorUp() => NdMidGreen() && ColorShare(244, 426, 332, 432, NdRed) >= 0.6 && ColorShare(476, 426, 564, 432, NdYellow) >= 0.6
 NdChestsUp() {
     if !NdMidGreen() || ColorShare(244, 426, 332, 432, NdRed) >= 0.2 || ColorShare(244, 426, 332, 432, NdCyan) >= 0.2 || ColorShare(468, 426, 556, 432, NdCyan) >= 0.2 || ColorShare(476, 426, 564, 432, NdYellow) >= 0.2
@@ -284,6 +318,16 @@ NdTick() {
     if NdChestsUp() {
         ndLostAt := 0
         NdChests()
+        return
+    }
+    if NdLastUp() {
+        ndLostAt := 0
+        NdOpenChests()
+        return
+    }
+    if NdEndUp() {
+        ndLostAt := 0
+        NdFinish()
         return
     }
     if NdShrineUp() {
@@ -357,6 +401,51 @@ NdTick() {
     Wait(300)
 }
 
+NdNewDungeon() {
+    Step("NewDungeons: New Dungeon")
+    Wait(1200)
+    oks := 0, clicks := 0, last := 0, asked := 0
+    loop 400 {
+        Stale()
+        if CheckConnection()
+            return
+        if NdDepthsUp() {
+            if ++oks > 4
+                break
+            AddLog("NewDungeons: Depths Unlocked, pressing OK")
+            Clk(400, 384)
+            RbxMove(565, 200)
+            Wait(800)
+            continue
+        }
+        if NdAskUp(&by, NdRed) {
+            NdScreen("new_dungeon")
+            if ++asked > 2 || !NdDealAsk("lobby|leave|return|new|sure", true, "enter +(the +)?depth|chest")
+                break
+            Clk(322, by)
+            Wait(1200)
+            continue
+        }
+        if NdNewUp() {
+            if A_Index - last >= 24 || !last {
+                if ++clicks > 3
+                    break
+                last := A_Index
+                AddLog("NewDungeons: New Dungeon, going back to the lobby")
+                Clk(400, 440)
+                RbxMove(565, 200)
+            }
+        } else if NdMenuUp() || NdMapUp()
+            return
+        else if Det("Lobby") {
+            Wait(2000)
+            return
+        }
+        Wait(250)
+    }
+    NdStop("new", "New Dungeon didn't get back to the lobby")
+}
+
 NdOpen() {
     Step("lobby: opening NewDungeons")
     AddLog("NewDungeons: in the lobby, opening the dungeon menu")
@@ -402,6 +491,10 @@ NdMenu() {
         return
     }
     global ndIntro := true
+    if NdDepthsUp() || NdNewUp() {
+        NdNewDungeon()
+        return
+    }
     Step("NewDungeons: Enter Dungeon")
     loop 3 {
         Clk(400, 440)
@@ -2082,6 +2175,103 @@ NdChests() {
     NdStop("chests", "Open Later didn't do anything")
 }
 
+global ndOpening := false
+
+NdOpenChests() {
+    global ndOpening, chestLost := false
+    if stageActive {
+        ReadResult()
+        FinishStage()
+    }
+    Step("NewDungeons: opening the chests")
+    Wait(800)
+    Stale()
+    if !NdLastUp()
+        return
+    AddLog("NewDungeons: final boss beaten, opening the chests")
+    ChestsHook()
+    n := 0, stuck := 0, lost := 0, away := 0, ndOpening := true
+    try {
+        loop 400 {
+            Stale()
+            if NdEndUp() || NdMapUp() || NdMenuUp()
+                break
+            if !NdLastUp() {
+                if ++away > 20
+                    break
+                Wait(250)
+                continue
+            }
+            away := 0
+            Clk(562, NdLastRow())
+            if !WaitFor(() => (Stale(), !NdLastUp()), 2500, 100) {
+                if ++stuck >= 4
+                    break
+                continue
+            }
+            stuck := 0, n++
+            if !CollectRewards() {
+                chestLost := false
+                if ++lost >= 3
+                    break
+            }
+        }
+    } finally {
+        ndOpening := false
+    }
+    stat.chests += n
+    UpdateStats()
+    AddLog("NewDungeons: opened " n " chest" (n = 1 ? "" : "s"))
+    if stuck >= 4
+        NdStop("chests", "Open x1 didn't open a chest")
+}
+
+NdFinish() {
+    global ndIntro, ndShopped, ndShrined, dungeonLoot
+    Step("NewDungeons: End Dungeon")
+    Wait(700)
+    Stale()
+    if !NdEndUp()
+        return
+    clicks := 0, seen := 0, asked := 0, over := 0, ended := false
+    loop 240 {
+        Stale()
+        if NdAskUp(&by, NdRed) {
+            NdScreen("end_dungeon")
+            if ++asked > 3 || !NdDealAsk("end|finish|leave|sure|dungeon|depth|save", true, "chest")
+                break
+            Clk(322, by)
+            Wait(1200)
+            continue
+        }
+        if NdEndUp() {
+            over := 0
+            if Mod(seen++, 24) = 0 {
+                if ++clicks > 3
+                    break
+                AddLog("NewDungeons: all chests opened, End Dungeon")
+                Clk(400, 439)
+                RbxMove(400, 500)
+            }
+        } else if clicks && (NdMenuUp() || NdMapUp() || Det("Lobby") || NdOverUp() && ++over >= 12) {
+            ended := true
+            break
+        } else if Mod(A_Index, 20) = 0
+            NdScreen("end_dungeon")
+        Wait(250)
+    }
+    if !ended {
+        NdStop("end", NdEndUp() || NdAskUp(, NdRed) ? "End Dungeon didn't end the dungeon" : "it pressed End Dungeon, but doesn't know the screen that came after it")
+        return
+    }
+    ndIntro := true, ndShopped := false, ndShrined := false
+    stat.dungeons++
+    UpdateStats()
+    AddLog("NewDungeons: dungeon finished!")
+    SendWebhook("Dungeon cleared", Summary(), 0x22C55E, [["Rewards this dungeon", LootText(dungeonLoot)], ["Since Start", LootText(chestLoot)]])
+    dungeonLoot := Map()
+}
+
 NdNextFloor() {
     if stageActive {
         ReadResult()
@@ -2108,7 +2298,7 @@ NdNextFloor() {
                 Clk(400, 439)
                 RbxMove(400, 500)
             }
-        } else if NdMapUp() || NdMenuUp() || NdShopUp() || NdChestsUp() || Det("Lobby")
+        } else if NdMapUp() || NdMenuUp() || NdShopUp() || NdChestsUp() || NdLastUp() || Det("Lobby")
             return
         else if Mod(A_Index, 40) = 0
             NdScreen("next_floor")
@@ -2133,11 +2323,11 @@ NdEnd() {
     t0 := A_TickCount, poke := 0
     while A_TickCount - t0 < 45000 {
         Stale()
-        if NdMapUp() || NdMenuUp() || NdShopUp() || NdVaultUp() || NdChestsUp() || NdFloorUp() || Det("Lobby")
+        if NdMapUp() || NdMenuUp() || NdShopUp() || NdVaultUp() || NdChestsUp() || NdFloorUp() || NdLastUp() || NdEndUp() || Det("Lobby")
             return
         if NdOverUp() {
             Clk(488, 121)
-            if WaitFor(() => (Stale(), NdMapUp() || NdShopUp() || NdChestsUp() || NdFloorUp()), 4000, 250)
+            if WaitFor(() => (Stale(), NdMapUp() || NdMenuUp() || NdShopUp() || NdChestsUp() || NdFloorUp() || NdLastUp() || NdEndUp()), 4000, 250)
                 return
         }
         if NdNextUp() {

@@ -1,5 +1,15 @@
 window.CHANGELOG = [
   {
+    v: "1.1.9",
+    date: "2026-12-31",
+    items: [
+      "New map: Lotus Garden (the dungeon's Final Boss), with a built-in walk. You can set spots for it on the Spots page",
+      "NewDungeons: after the Final Boss it opens all your chests, then presses End Dungeon",
+      "The chest rewards are counted on the Dashboard and sent to Discord, like in the old Dungeon",
+      "NewDungeons: after End Dungeon it presses OK if Depths Unlocked shows, then New Dungeon, waits for the lobby and starts the next dungeon",
+    ],
+  },
+  {
     v: "1.1.8",
     date: "2026-12-31",
     items: [

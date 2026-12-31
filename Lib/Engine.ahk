@@ -2574,9 +2574,21 @@ HandleShrine() {
     WaitFor(ShrineGone, 1500, 250)
 }
 
+ChestsHook() {
+    static hookTick := 0
+    if A_TickCount - hookTick > 60000 || !hookTick {
+        hookTick := A_TickCount
+        shot := A_ScriptDir "\Logs\chests.png"
+        img := CaptureGamePng(shot) ? shot : ""
+        desc := "**" curMap "**" (IsInteger(curDepth) ? "   Room " curDepth " of " dungeonTotal : "")
+        SendWebhook("Opening chests", desc, 0xA855F7, "", img, false)
+        if (u := ChestHookUrl()) != "" && !IndexOf(WebhookUrls(), u)
+            SendWebhookTo(u, "Opening chests", desc, 0xA855F7, "", img, false)
+    }
+}
+
 HandleChests() {
     global bossDone, chestsDone, chestLost
-    static hookTick := 0
     if !bossDone && IsInteger(curDepth) && Integer(curDepth) >= dungeonTotal {
         bossDone := true
         AddLog("That was the last room (depth " curDepth "), opening the saved chests")
@@ -2588,15 +2600,7 @@ HandleChests() {
         return
     }
     Step("opening chests")
-    if A_TickCount - hookTick > 60000 || !hookTick {
-        hookTick := A_TickCount
-        shot := A_ScriptDir "\Logs\chests.png"
-        img := CaptureGamePng(shot) ? shot : ""
-        desc := "**" curMap "**" (IsInteger(curDepth) ? "   Room " curDepth " of " dungeonTotal : "")
-        SendWebhook("Opening chests", desc, 0xA855F7, "", img, false)
-        if (u := ChestHookUrl()) != "" && !IndexOf(WebhookUrls(), u)
-            SendWebhookTo(u, "Opening chests", desc, 0xA855F7, "", img, false)
-    }
+    ChestsHook()
     chestLost := false
     n := OpenChestSlot(565, 260) + OpenChestSlot(565, 320)
     stat.chests += n
@@ -2740,7 +2744,7 @@ CollectRewards() {
             Stale()
             if ChestBack()
                 return true
-            if Det("EndScreen")
+            if !ndOpening && Det("EndScreen")
                 return ClaimReward()
             r := ReadRewardText()
             if !IsObject(r) {
@@ -3916,6 +3920,7 @@ LoadingScreens() {
         "Magic Hills", ["magichills", "magichills2", "magichill3"], "Magic Town", ["magictown"],
         "Misty Village", [],
         "Heaven's Stadium", [],
+        "Lotus Garden", [],
         "Mountain Temple", ["mountaintemple"], "Navy Bay", ["navybay"],
         "Nightmare Train", ["nightmaretrain"], "Otherwordly Plane", ["otherwordlyplane"],
         "Planet Greenie", ["planetgreenie"], "Planet Greenie (Summer)", [], "Alien Spaceship (Underwater)", [], "Haunted Academy (Summer)", [],

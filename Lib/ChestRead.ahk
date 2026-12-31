@@ -244,7 +244,7 @@ ChestFullText(txt) => RegExMatch(txt, "i)\bis\s*fu[l1i|]{2}") > 0
 ChestEnd() {
     if ChestBack()
         return "back"
-    return Det("EndScreen") ? "end" : ""
+    return !ndOpening && Det("EndScreen") ? "end" : ""
 }
 
 ChestTurn(last) {
@@ -310,7 +310,7 @@ ChestCollect() {
     return ClaimReward()
 }
 
-ChestBack() => Det("Chest")
+ChestBack() => ndOpening ? (Stale(), NdLastUp() || NdEndUp()) : Det("Chest")
 
 ChestReopen() {
     if !FindOpenDungeon(&x, &y)

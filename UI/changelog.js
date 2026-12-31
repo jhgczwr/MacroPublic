@@ -1,5 +1,12 @@
 window.CHANGELOG = [
   {
+    v: "1.1.7",
+    date: "2026-12-31",
+    items: [
+      "New curse for Curses to avoid: Curse of Armor (every enemy is Armored)",
+    ],
+  },
+  {
     v: "1.1.6",
     date: "2026-12-31",
     items: [

@@ -868,6 +868,7 @@ const ND_ROOM_CURSES = [
   { name: "Curse of Confusion", text: "Your units attack random enemies", img: "curse_confusion" },
   { name: "Curse of Undeath", text: "Enemies revive once at half health", img: "curse_undeath" },
   { name: "Curse of Repulsion", text: "Units take up 3x as much space", img: "curse_repulsion" },
+  { name: "Curse of Armor", text: "Every enemy is Armored", img: "curse_armor" },
 ];
 function curseList(key, curses, id, verb) {
   const list = String(S.cfg[key] || "").split(",").map((x) => x.trim()).filter(Boolean), same = (a, b) => a.toLowerCase() === b.toLowerCase();

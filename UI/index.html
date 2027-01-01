@@ -422,7 +422,7 @@
       <div class="pane" data-cfg="NewDungeons" data-nd="3">
         <h3>Treasures</h3>
         <p class="sub">Items you get by beating a room, and what they do</p>
-        <label class="toggle" data-key="ndOnlyWanted" data-tip="Off: goes to every treasure room. On: treasure rooms with an item you switch off below are only used when nothing else is left. Items the macro doesn't know yet still count as wanted, but it never uses a Room Key on them, or on a Hidden Room (Curse of the Lost). It saves a picture of them"><span>Only treasure rooms with items I want<small>Off: goes to all of them. On: switch off the ones you don't want. It checks what's in a room by resting the mouse on it</small></span><i class="switch"></i></label>
+        <label class="toggle" data-key="ndOnlyWanted" data-tip="Off: goes to every treasure room. On: treasure rooms with an item you switch off below are only used when nothing else is left. Items the macro doesn't know yet still count as wanted, but it never uses a Room Key on them, or on a Hidden Room (Curse of the Lost), unless only locked rooms are left. It saves a picture of them"><span>Only treasure rooms with items I want<small>Off: goes to all of them. On: switch off the ones you don't want. It checks what's in a room by resting the mouse on it</small></span><i class="switch"></i></label>
         <div class="list" id="treasureList"></div>
         <h3 style="margin-top:14px">Other rewards</h3>
         <div class="list" id="rewardList"></div>
@@ -430,7 +430,7 @@
       <div class="pane" data-cfg="NewDungeons" data-nd="0">
         <h3>Room Keys</h3>
         <p class="sub">When it unlocks locked rooms. Rooms you switched off above only get a key if they're highlighted below</p>
-        <div class="row" data-tip="It saves your keys until you have this many, then unlocks rooms while you have at least this many. 1: uses a key as soon as it has one"><div class="lbl">Use keys when I have at least<small>1 = use them right away</small></div><div class="stepper" id="ndKeyMin"></div></div>
+        <div class="row" data-tip="It saves your keys until you have this many, then unlocks rooms while you have at least this many. 1: uses a key as soon as it has one. On the last floor, once no Vault is left, it uses up the keys before the Floor Boss"><div class="lbl">Use keys when I have at least<small>1 = right away. Last floor: uses up the rest</small></div><div class="stepper" id="ndKeyMin"></div></div>
         <div class="row" style="margin-top:6px;flex-wrap:wrap" data-tip="These rooms get a key even while it's saving them, and before other locked rooms"><div class="lbl" style="flex:0 0 100%">Always use a key on<small>Highlighted rooms get one no matter how many keys you have</small></div><div class="chips" id="ndKeyRooms"></div></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="0">

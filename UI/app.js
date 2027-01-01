@@ -851,7 +851,7 @@ function renderNdKeys() {
     setVal("ndKeyRooms", (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]).join(",")); renderNdKeys();
   };
 }
-const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "ice_lily", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "ice_war_fan", "freezing_rapier", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
+const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "ice_lily", "wish_plush", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "ice_war_fan", "ninja_headband", "freezing_rapier", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
 const ND_VAULT = ND_SHOP.filter((id) => id !== "room_key");
 function treasureOrder(key, ids, verb) {
   const el = $("#" + key), all = [...TREASURES, { name: "Room Key", effect: "Vault, Lotus Garden: 2. Others: 1", img: "room_key" }];
@@ -901,6 +901,7 @@ const ND_ROOM_CURSES = [
   { name: "Curse of Repulsion", text: "Units take up 3x as much space", img: "curse_repulsion" },
   { name: "Curse of Armor", text: "Every enemy is Armored", img: "curse_armor" },
   { name: "Curse of Health", text: "1.8x Enemy Health, except Bosses", img: "curse_health" },
+  { name: "Curse of Resolve", text: "Enemies can't be stunned, frozen or knocked back", img: "curse_resolve" },
 ];
 function curseList(key, curses, id, verb) {
   const list = String(S.cfg[key] || "").split(",").map((x) => x.trim()).filter(Boolean), same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -1086,6 +1087,7 @@ const TREASURES = [
   { name: "Golden Fruit", rarity: "Legendary", effect: "-12% Place / Upgrade Cost (max -50%)", img: "golden_fruit" },
   { name: "Mana Staff", rarity: "Legendary", effect: "-30% Active Cooldown (max -60%)", img: "mana_staff" },
   { name: "Ice Lily", rarity: "Legendary", effect: "-18% Enemy Speed (max -50% in total)", img: "ice_lily" },
+  { name: "Wish Plush", rarity: "Legendary", effect: "1 more treasure to choose from in Treasure Rooms, Vaults and Star Rooms", img: "wish_plush" },
   { name: "Perfect Soul Orb", rarity: "Secret", effect: "Treasures +1 rarity. Use it yourself", img: "perfect_soul_orb" },
   { name: "Stolen Page", rarity: "Secret", effect: "Copies a treasure twice. Use it yourself", img: "stolen_page" },
   { name: "Periapt of Sacrifice", rarity: "Secret", effect: "Swaps all treasures. Use it yourself", img: "periapt_of_sacrifice" },
@@ -1094,6 +1096,7 @@ const TREASURES = [
   { name: "Katana", rarity: "Epic", effect: "+15% Attack", img: "katana" },
   { name: "Burning Horn", rarity: "Epic", effect: "Burns deal +60% to Bleeding enemies", img: "burning_horn" },
   { name: "Ice War Fan", rarity: "Epic", effect: "-10% Enemy Speed (max -50% in total)", img: "ice_war_fan" },
+  { name: "Ninja Headband", rarity: "Epic", effect: "-10% Attack Cooldown (max -60%)", img: "ninja_headband" },
   { name: "Freezing Rapier", rarity: "Epic", effect: "Stunned, Frozen and Slowed enemies take +75% damage", img: "freezing_rapier" },
   { name: "Devil Chainsaw", rarity: "Epic", effect: "Bleeding enemies take +75% damage", img: "devil_chainsaw" },
   { name: "Yumi", rarity: "Epic", effect: "+20% Range", img: "yumi" },

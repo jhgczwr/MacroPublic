@@ -1,5 +1,18 @@
 window.CHANGELOG = [
   {
+    v: "1.2.3",
+    date: "2027-01-01",
+    items: [
+      "NewDungeons: a Hidden Room with BANNED in its panel is known as the Lotus Garden, and one with 2 locks counts as a Vault. They follow your settings for those rooms",
+      "NewDungeons: when only locked rooms are left, it unlocks one instead of stopping. It also knows Unlock (Free)",
+      "NewDungeons: on the last floor, once no Vault is left, it uses up the remaining Room Keys before the Floor Boss",
+      "NewDungeons: fixed the map's name being missed after a Hidden Room. If it's still missed, it knows the map by its minimap",
+      "NewDungeons: fixed it zooming in and out forever when the room you're in is at the edge of the map, and it sees rooms at the very top",
+      "New treasures: Wish Plush and Ninja Headband. Burning Horn is known in the Shop",
+      "New curse: Curse of Resolve. It starts on Curses to avoid, switch it off there if you want to play it",
+    ],
+  },
+  {
     v: "1.2.2",
     date: "2026-12-31",
     items: [

@@ -3153,6 +3153,7 @@ LoadWait(ld, stopAt := 0) {
 }
 
 LoadDone() {
+    NdMapGuess()
     if curMap = "Unknown" && !FoolMode() {
         said := Trim(RegExReplace(lastMapRaw, "\s+", " "))
         AddLog("Couldn't tell which map this is, using the auto pattern" (said != "" ? ". Last text read: " SubStr(said, 1, 80) : ""))
@@ -3975,6 +3976,7 @@ PlayStage() {
     if !stageActive {
         if FoolMode()
             SummerRoundMap()
+        NdMapGuess()
         if curMap = "Unknown" {
             Step("reading the map name")
             t0 := A_TickCount

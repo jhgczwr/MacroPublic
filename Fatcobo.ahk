@@ -672,6 +672,7 @@ HandleMessage(msg) {
         case "spotClear": SpotClear(mp)
         case "spotAdd": SpotAdd(mp, m.Get("x", ""), m.Get("y", ""))
         case "spotSet": SpotSet(mp, m.Get("i", 0), m.Get("x", ""), m.Get("y", ""))
+        case "spotBox": SpotBox(mp, m.Get("i", 0), m.Get("x", ""), m.Get("y", ""), m.Get("x2", ""), m.Get("y2", ""))
         case "spotView": SpotViewSet(m.Get("on", 0))
         case "spotDetect": SpotDetect(m.Get("fresh", 0))
         case "shotClear": SpotShotClear(mp)
@@ -764,7 +765,7 @@ SetCfg(key, value) {
         return
     if key = "dmgType" && !IndexOf(["Magic", "Physical", "Both"], value)
         return
-    if key = "shopMinCoins" || key = "hoardMaxCoins"
+    if key = "ndShopMin" || key = "shopMinCoins" || key = "hoardMaxCoins"
         value := ClampInt(value, 0, 99999, 0)
     if key = "placeBox"
         value := PlaceBoxText(value)
@@ -1368,7 +1369,7 @@ SendSpots(name) {
     }
     pts := []
     for p in SpotsOf(name)
-        pts.Push([p.x, p.y])
+        pts.Push(SpotIsBox(p) ? [p.x, p.y, p.x2, p.y2] : [p.x, p.y])
     key := PlaceKey(name)
     if cfg["walks"].Has(key) && RegExMatch(cfg["walks"][key], "^click:(\d+),(\d+)", &cm) {
         kind := "recorded", text := "Walks by clicking (Click to Move) to x " cm[1] ", y " cm[2] ". Roblox finds the way"
@@ -1922,12 +1923,7 @@ LoadShippedWalks(overwrite := false) {
     for line in StrSplit(sec, "`n", "`r") {
         if !(eq := InStr(line, "=")) || (!overwrite && cfg["spots"].Has(SubStr(line, 1, eq - 1)))
             continue
-        list := []
-        for pair in StrSplit(SubStr(line, eq + 1), "|") {
-            xy := StrSplit(pair, ",")
-            if xy.Length = 2 && IsInteger(xy[1]) && IsInteger(xy[2])
-                list.Push({x: Integer(xy[1]), y: Integer(xy[2])})
-        }
+        list := SpotsParse(SubStr(line, eq + 1))
         if list.Length
             cfg["spots"][SubStr(line, 1, eq - 1)] := list
     }
@@ -1983,13 +1979,13 @@ DefaultConfig() {
         "denyAllShrines", 0, "denyUnknownShrine", 1, "stopAfterDefeat", 0, "stopDefeats", 1,
         "placeSpeed", 1, "placeTurbo", 0, "webhook", "", "webhookMore", "", "chestHook", "", "hookRuns", 1, "psLink", "", "partyOn", 0, "partyRole", "Member", "partyName", "", "partyDir", "", "multiFrames", 1, "multiApart", 1, "multiTeams", "", "multiOrder", "", "multiLabels", "", "multiFarm", 0, "multiLeech", "", "multiView", 0, "multiAreas", "", "multiSpots", "", "fixOnStart", 1, "tolerance", 2, "retries", 3, "useBuild", 0,
         "accent", "Petal", "lookTheme", "Paper", "lookPaper", "#efe3c8", "lookAcc", "#ff8a3d", "lookCorner", 0, "lookLine", 1, "lookFont", 0, "lookDots", 0, "lookStrip", 0,
-        "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "infMap", "Planet Greenie", "infStopWave", 0, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "ndRooms", "", "ndOnlyWanted", 0, "ndShrineSkip", 0, "ndCurseSkip", 0, "ndVaultAny", 0, "ndCurseUnits", 0, "ndSummonSlots", "", "ndIsoUnits", 0, "ndIsoSlots", "", "ndHave", "", "ndItemsOff", "", "ndKeyMin", 1, "ndKeyRooms", "", "ndShop", "", "ndVault", "", "ndCurseReject", "Curse of Banishment,Curse of Warding,Curse of Chaos,Curse of Exhaustion,Curse of Vitality,Curse of Purity,Curse of Eruption,Curse of Vampirism,Curse of the Rift,Curse of Vampire,Curse of Sky,Curse of Thief", "ndCurseAvoid", "Curse of Isolation,Curse of the Summoner,Curse of Adaptation,Curse of Burst,Curse of Solitude,Curse of Shielding,Curse of Flying,Curse of Misfortune,Curse of Poverty,Curse of the Lost,Curse of Confusion,Curse of Undeath,Curse of Repulsion,Curse of Armor,Curse of Health", "ndCurseSeen", "Curse of Isolation", "ndShots", 1, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
+        "lastSpotMap", "", "elemTeams", 0, "keyboard", "Auto", "mode", "Dungeon", "legendWorld", "Magic Hills (Elf Invasion)", "legendStage", 1, "infMap", "Planet Greenie", "infStopWave", 0, "raidWorld", "Sacred Planet", "raidAct", 1, "raidMatch", 0, "autoChallenge", 0, "orderOn", 0, "orderRepeat", 1, "autoRec", 1, "order", [], "challengeSlot", 0, "icHard", 0, "icStopFloors", 0, "foolCoins", 0, "foolSafe", 0, "walksReset", "", "foolMatch", 0, "foolImg", 0, "portalName", "Sky Portal", "portalTier", 1, "mtLobby", 0, "mtWalkMs", 2500, "ndRooms", "", "ndOnlyWanted", 0, "ndShrineSkip", 0, "ndCurseSkip", 0, "ndVaultAny", 0, "ndLossLobby", 1, "ndCurseUnits", 0, "ndSummonSlots", "", "ndIsoUnits", 0, "ndIsoSlots", "", "ndHave", "", "ndItemsOff", "", "ndKeyMin", 1, "ndKeyRooms", "", "ndShop", "", "ndVault", "", "ndCurseReject", "Curse of Banishment,Curse of Warding,Curse of Chaos,Curse of Exhaustion,Curse of Vitality,Curse of Purity,Curse of Eruption,Curse of Vampirism,Curse of the Rift,Curse of Vampire,Curse of Sky,Curse of Thief", "ndCurseAvoid", "Curse of Isolation,Curse of the Summoner,Curse of Adaptation,Curse of Burst,Curse of Solitude,Curse of Shielding,Curse of Flying,Curse of Misfortune,Curse of Poverty,Curse of the Lost,Curse of Confusion,Curse of Undeath,Curse of Repulsion,Curse of Armor,Curse of Health", "ndCurseSeen", "Curse of Isolation", "ndShots", 1, "nightmareKind", 0, "nmWall", 0, "nmWallFunnel", 0, "nmDecoy", 0, "nmDecoyRandom", 0, "nmDecoyAllRandom", 0, "nmMine", 0, "nmCannon", 0, "nmGummy", 0, "nmSniper", 0, "nmUnitsPath", 0, "nmExtra", 0, "nmWallN", 2, "nmDecoyN", 1, "nmMineN", 3, "nmCannonN", 1, "nmGummyN", 1, "nmAskStart", 0, "nmNoStraight", 0, "nmWalkMs", 0, "foolCards", FOOL_CARDS(), "team", 1, "teamDefault", 1, "teams", [],
         "route", ["Rare_Chest", "Chest", "Shop", "Hoard", "Shrine", "Boss"],
         "avoid", Map("Flying", 1, "Wind", 0, "Money", 1, "Health", 1, "Exploding", 0, "Shielding", 1, "Regen", 1),
         "curseRank", ["Flying", "Money", "Health", "Shielding", "Regen", "Wind", "Exploding"], "skipWorst", 5,
         "denyShrine", Map("Burst", 0, "Armor", 0, "Chaos", 0, "Vamparism", 0, "Frenzy", 0, "Eruption", 0, "Vitality", 0),
         "dmgType", "Both", "shopRank", SHOP_ITEMS(), "shopOff", Map(), "lookAhead", 0, "lookAheadExp", 0, "lookAheadIgnore", "Hoard,Shop,Boss", "roomShot", 0, "shopShot", 0,
-        "shopMinCoins", 0, "hoardMaxCoins", 0,
+        "shopMinCoins", 0, "hoardMaxCoins", 0, "ndShopMin", 200,
         "usePanel", 0,
         "slots", [
             {on: 1, count: 2, prio: 3, up: 0, limit: 0, hill: 0, farm: 0},
@@ -2165,8 +2161,8 @@ class IniDoc {
 
 ScalarKeys() => ["pattern", "useSpots", "saveForTop", "autoAbility", "zoom", "camFine", "camFineTol", "camQuick", "dgNoStraight", "foolNoStraight", "camClickX", "camClickY", "camDragY", "moreRoom", "fastPlace", "placeBox", "placeCut", "farmSpot", "farmBox", "placeBoxSaves", "nmPathBox", "nmPathCut", "nmMySpots", "nmSpots", "nmSpotSaves", "tpSpawn", "saveChests", "buyShop",
     "denyAllShrines", "denyUnknownShrine", "stopAfterDefeat", "stopDefeats", "placeSpeed", "placeTurbo", "webhook", "webhookMore", "chestHook", "hookRuns", "psLink", "partyOn", "partyRole", "partyName", "partyDir", "multiFrames", "multiApart", "multiTeams", "multiOrder", "multiLabels", "multiFarm", "multiLeech", "multiView", "multiAreas", "multiSpots", "fixOnStart", "tolerance", "skipWorst", "retries", "useBuild",
-    "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "ndRooms", "ndOnlyWanted", "ndShrineSkip", "ndCurseSkip", "ndVaultAny", "ndCurseUnits", "ndSummonSlots", "ndIsoUnits", "ndIsoSlots", "ndHave", "ndItemsOff", "ndKeyMin", "ndKeyRooms", "ndShop", "ndVault", "ndCurseReject", "ndCurseAvoid", "ndCurseSeen", "ndShots", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
-    "dmgType", "shopMinCoins", "hoardMaxCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot"]
+    "accent", "lookTheme", "lookPaper", "lookAcc", "lookCorner", "lookLine", "lookFont", "lookDots", "lookStrip", "lastSpotMap", "elemTeams", "keyboard", "mode", "legendWorld", "legendStage", "infMap", "infStopWave", "raidWorld", "raidAct", "raidMatch", "autoChallenge", "challengeSlot", "orderOn", "orderRepeat", "autoRec", "icHard", "icStopFloors", "foolCoins", "foolSafe", "foolMatch", "foolImg", "walksReset", "portalName", "portalTier", "mtLobby", "mtWalkMs", "ndRooms", "ndOnlyWanted", "ndShrineSkip", "ndCurseSkip", "ndVaultAny", "ndLossLobby", "ndCurseUnits", "ndSummonSlots", "ndIsoUnits", "ndIsoSlots", "ndHave", "ndItemsOff", "ndKeyMin", "ndKeyRooms", "ndShop", "ndVault", "ndCurseReject", "ndCurseAvoid", "ndCurseSeen", "ndShots", "nightmareKind", "nmWall", "nmWallFunnel", "nmDecoy", "nmDecoyRandom", "nmDecoyAllRandom", "nmMine", "nmCannon", "nmGummy", "nmSniper", "nmUnitsPath", "nmExtra", "nmWallN", "nmDecoyN", "nmMineN", "nmCannonN", "nmGummyN", "nmAskStart", "nmNoStraight", "nmWalkMs",
+    "dmgType", "ndShopMin", "shopMinCoins", "hoardMaxCoins", "lookAhead", "lookAheadExp", "lookAheadIgnore", "roomShot", "shopShot"]
 
 FOOL_CARDS() => ["health3", "speed3", "randomcurse2", "resistant3", "regen3", "shield3", "explosive3", "health2", "regen2", "shield2", "speed2", "explosive2", "plated2",
     "randomcurse1", "resistant2", "boss", "health1", "regen1", "shield1", "speed1", "explosive1", "plated1", "resistant1",
@@ -2264,12 +2260,7 @@ LoadConfig() {
     for line in StrSplit(section, "`n", "`r") {
         if !(eq := InStr(line, "="))
             continue
-        name := SubStr(line, 1, eq - 1), list := []
-        for pair in StrSplit(SubStr(line, eq + 1), "|") {
-            xy := StrSplit(pair, ",")
-            if xy.Length = 2 && IsInteger(xy[1]) && IsInteger(xy[2])
-                list.Push({x: Integer(xy[1]), y: Integer(xy[2])})
-        }
+        name := SubStr(line, 1, eq - 1), list := SpotsParse(SubStr(line, eq + 1))
         if list.Length
             cfg["spots"][name] := list
     }
@@ -2348,10 +2339,7 @@ SaveConfig(*) {
         for name, list in cfg["spots"] {
             if !list.Length
                 continue
-            str := ""
-            for p in list
-                str .= (A_Index > 1 ? "|" : "") p.x "," p.y
-            ini.Set("Spots", name, str)
+            ini.Set("Spots", name, SpotsText(list))
         }
         ini.Drop("Fool")
         for i, v in cfg["foolCards"]

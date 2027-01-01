@@ -117,6 +117,15 @@ body.has-roblox #holeHint { display: none; }
 #spotDots i { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--acc); color: #0a0a0c; font: 700 10px/16px var(--txt); font-style: normal; text-align: center; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px rgba(0, 0, 0, .65); }
 #spotView.pick #spotDots i { pointer-events: auto; cursor: grab; touch-action: none; }
 #spotView.pick #spotDots i.drag { cursor: grabbing; z-index: 1; }
+#spotDots .sbox { position: absolute; box-sizing: border-box; border: 2px solid var(--acc); background: color-mix(in srgb, var(--acc) 24%, transparent); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .65); }
+#spotDots .sbox b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--acc); color: #0a0a0c; font: 700 10px/18px var(--txt); text-align: center; }
+#spotDots .sbox u { display: none; position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid #0a0a0c; }
+#spotDots .sbox u[data-c^="n"] { top: -7px; } #spotDots .sbox u[data-c^="s"] { bottom: -7px; }
+#spotDots .sbox u[data-c$="w"] { left: -7px; } #spotDots .sbox u[data-c$="e"] { right: -7px; }
+#spotDots i { z-index: 2; }
+#spotView.pick #spotDots .sbox { pointer-events: auto; cursor: move; touch-action: none; }
+#spotView.pick #spotDots .sbox u { display: block; cursor: nwse-resize; }
+#spotView.pick #spotDots .sbox u[data-c="ne"], #spotView.pick #spotDots .sbox u[data-c="sw"] { cursor: nesw-resize; }
 #spotTip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(0, 0, 0, .82); color: #fff; font: 600 13px var(--txt); white-space: nowrap; pointer-events: none; }
 .spot-top { display: flex; gap: 10px; align-items: stretch; }
 .spot-top #spotList { flex: 1; min-width: 0; height: 132px; }

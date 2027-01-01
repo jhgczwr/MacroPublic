@@ -168,6 +168,7 @@ function bindToggles() {
       if (key === "useBuild") unitsLockState();
       if (key === "orderOn") renderOrder();
       if (key === "ndOnlyWanted") renderTreasures();
+      if (key === "ndLossLobby") $("#newDungeonsSteps").innerHTML = newDungeonsSteps();
       if (key === "nmAskStart") $("#nightmareSteps").innerHTML = nightmareSteps();
       if (key === "nmMySpots") renderNmSpotsEd();
       if (key === "lookAhead" || key === "lookAheadExp") lookAheadExpDim();
@@ -682,13 +683,16 @@ function spotThumbDraw() {
   img.hidden = !spotShot; $("span", b).hidden = !!spotShot;
   if (spotShot) img.src = spotShot; else img.removeAttribute("src");
 }
+const spotBoxCss = (b) => `left:${b[0]}px;top:${b[1]}px;width:${b[2] - b[0]}px;height:${b[3] - b[1]}px`;
 function spotDotsDraw() {
-  $("#spotDots").innerHTML = spotPts.map((p, i) => `<i data-i="${i}" style="left:${p[0]}px;top:${p[1]}px">${i + 1}</i>`).join("");
+  $("#spotDots").innerHTML = spotPts.map((p, i) => p.length > 2
+    ? `<div class="sbox" data-i="${i}" style="${spotBoxCss(p)}"><b>${i + 1}</b>${["nw", "ne", "sw", "se"].map((c) => `<u data-c="${c}"></u>`).join("")}</div>`
+    : `<i data-i="${i}" style="left:${p[0]}px;top:${p[1]}px">${i + 1}</i>`).join("");
 }
 function spotBtnText() {
   const on = spotMode === "pick";
   $("#recMap span").textContent = on ? "Done" : "Choose on the map";
-  $("#spotPickBtn span").textContent = on ? "Done" : "Pick a spot";
+  $("#spotPickBtn span").textContent = on ? "Done" : "Pick spots or boxes";
 }
 function spotViewOpen(mode) {
   if (!spotShot) return toast(mode === "pick" ? "No picture of this map yet. Use Walk there and place, or Test the walk, to take one" : "No picture of this map yet. The macro takes one after its camera and walk", "bad");
@@ -697,7 +701,7 @@ function spotViewOpen(mode) {
   const v = $("#spotView");
   $("img", v).src = spotShot;
   v.classList.toggle("pick", mode === "pick");
-  $("#spotTip").textContent = mode === "pick" ? "Click to add a spot, drag one to move it, right-click to remove it. Esc when you're done" : "Click to close. Press Pick a spot to add spots here";
+  $("#spotTip").textContent = mode === "pick" ? "Click: add a spot. Drag: draw a box. Drag one to move it, right-click to remove it. Esc when you're done" : "Click to close. Press Pick spots or boxes to add some here";
   spotDotsDraw();
   v.hidden = false;
   spotBtnText();
@@ -716,24 +720,47 @@ $("#spotThumb").onclick = () => spotMode ? spotViewClose() : spotViewOpen("view"
 $("#recMap").onclick = () => spotMode === "pick" ? spotViewClose() : spotViewOpen("pick");
 $("#spotView").addEventListener("click", (e) => {
   if (spotMode !== "pick") return spotViewClose();
-  if (spotDragged || e.target.closest("#spotDots i")) return;
+  if (spotDragged || e.target.closest("#spotDots [data-i]")) return;
   const r = $("#spotView").getBoundingClientRect();
   send("spotAdd", { map: spotMap, x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) });
 });
 let spotDrag = null, spotDragged = false;
+function spotBoxDrag(g, dx, dy, w, h) {
+  const b = g.from.slice(), fit = (v, max) => Math.round(Math.min(max, Math.max(0, v)));
+  if (!g.c) {
+    dx = Math.min(w - b[2], Math.max(-b[0], dx)); dy = Math.min(h - b[3], Math.max(-b[1], dy));
+    return [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy].map(Math.round);
+  }
+  const ix = g.c[1] === "w" ? 0 : 2, iy = g.c[0] === "n" ? 1 : 3;
+  b[ix] = fit(b[ix] + dx, w); b[iy] = fit(b[iy] + dy, h);
+  return [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])];
+}
 $("#spotView").addEventListener("pointerdown", (e) => {
   spotDragged = false; spotDrag = null;
-  const d = e.target.closest("#spotDots i"), p = d && spotPts[+d.dataset.i];
-  if (!p || spotMode !== "pick" || e.button) return;
+  if (spotMode !== "pick" || e.button) return;
+  const d = e.target.closest("#spotDots [data-i]"), p = d && spotPts[+d.dataset.i], r = $("#spotView").getBoundingClientRect();
+  if (!p || p.length > 2) {
+    spotDrag = { d: p ? d : null, i: p ? +d.dataset.i : -1, c: p ? e.target.dataset.c || "" : "se", sx: e.clientX, sy: e.clientY, map: spotMap,
+      from: p ? p.slice() : [e.clientX - r.left, e.clientY - r.top, e.clientX - r.left, e.clientY - r.top].map(Math.round) };
+    (p ? d : $("#spotView")).setPointerCapture(e.pointerId);
+    return;
+  }
   spotDrag = { d, i: +d.dataset.i, sx: e.clientX, sy: e.clientY, px: p[0], py: p[1], x: p[0], y: p[1], map: spotMap };
   d.setPointerCapture(e.pointerId);
 });
 $("#spotView").addEventListener("pointermove", (e) => {
   const g = spotDrag;
   if (!g) return;
-  if (!spotDragged && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 3) return;
+  if (!spotDragged && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < (g.from && g.i < 0 ? 8 : 3)) return;
   spotDragged = true;
   const r = $("#spotView").getBoundingClientRect();
+  if (g.from) {
+    g.box = spotBoxDrag(g, e.clientX - g.sx, e.clientY - g.sy, r.width - 1, r.height - 1);
+    if (!g.d) { g.d = document.createElement("div"); g.d.className = "sbox"; $("#spotDots").append(g.d); }
+    g.d.classList.add("drag");
+    g.d.style.cssText = spotBoxCss(g.box);
+    return;
+  }
   g.x = Math.round(Math.min(r.width - 1, Math.max(0, g.px + e.clientX - g.sx)));
   g.y = Math.round(Math.min(r.height - 1, Math.max(0, g.py + e.clientY - g.sy)));
   g.d.classList.add("drag");
@@ -744,12 +771,17 @@ $("#spotView").addEventListener("pointerup", () => {
   spotDrag = null;
   if (!g || !spotDragged) return;
   g.d.classList.remove("drag");
+  if (g.from) {
+    const [x, y, x2, y2] = g.box;
+    if (spotMode === "pick" && g.map === spotMap) send("spotBox", { map: g.map, i: g.i + 1, x, y, x2, y2 });
+    return;
+  }
   if (spotMode === "pick" && g.map === spotMap) send("spotSet", { map: g.map, i: g.i + 1, x: g.x, y: g.y });
 });
 $("#spotView").addEventListener("pointercancel", () => { spotDrag = null; spotDotsDraw(); });
 $("#spotView").addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  const d = e.target.closest("#spotDots i");
+  const d = e.target.closest("#spotDots [data-i]");
   if (d && spotMode === "pick") send("spotEdit", { map: spotMap, i: +d.dataset.i + 1, a: "del" });
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") spotViewClose(); });
@@ -819,7 +851,7 @@ function renderNdKeys() {
     setVal("ndKeyRooms", (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]).join(",")); renderNdKeys();
   };
 }
-const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "ice_war_fan", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
+const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "ice_lily", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "ice_war_fan", "freezing_rapier", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
 const ND_VAULT = ND_SHOP.filter((id) => id !== "room_key");
 function treasureOrder(key, ids, verb) {
   const el = $("#" + key), all = [...TREASURES, { name: "Room Key", effect: "Vault, Lotus Garden: 2. Others: 1", img: "room_key" }];
@@ -924,7 +956,7 @@ function renderNdCurses() {
   curseList("ndCurseAvoid", ND_ROOM_CURSES, "#ndAvoid", "Avoid");
 }
 function newDungeonsSteps() {
-  return ["Lobby: Dungeon", "Enter Dungeon", "zoom the map out", "rest the mouse on the rooms to see what they are", "pick a room: the highest on your Room priority (ModeConfig)", "Battle (Reveal at a Crossroads, Unlock with a Room Key)", "Start Battle? Battle", "load map + play", "Next, Open Dungeon, back to step 4", "Vault and Star Room: pick from your Vault list", "Shop: buy from your list, Leave Shop", "Shrine: Reject or Accept from your curse list, unknown curses as you set", "After the Floor Boss: Open Later, Next Floor"]
+  return ["Lobby: Dungeon", "Enter Dungeon", "zoom the map out", "rest the mouse on the rooms to see what they are", "pick a room: the highest on your Room priority (ModeConfig)", "Battle (Reveal at a Crossroads, Unlock with a Room Key)", "Start Battle? Battle", "load map + play", "Next, Open Dungeon, back to step 4", +S.cfg.ndLossLobby ? "After a defeat: Return to lobby, back to step 1" : "After a defeat: Retry", "Vault and Star Room: pick from your Vault list", "Shop: buy from your list, Leave Shop", "Shrine: Reject or Accept from your curse list, unknown curses as you set", "After the Floor Boss: Open Later, Next Floor"]
     .map((s, i) => `<li><b>${i + 1}</b>${esc(s)}</li>`).join("");
 }
 function mistyTowerSteps() {
@@ -1053,6 +1085,7 @@ const TREASURES = [
   { name: "Operating Room", rarity: "Legendary", effect: "First locked room on each floor is free", img: "operating_room" },
   { name: "Golden Fruit", rarity: "Legendary", effect: "-12% Place / Upgrade Cost (max -50%)", img: "golden_fruit" },
   { name: "Mana Staff", rarity: "Legendary", effect: "-30% Active Cooldown (max -60%)", img: "mana_staff" },
+  { name: "Ice Lily", rarity: "Legendary", effect: "-18% Enemy Speed (max -50% in total)", img: "ice_lily" },
   { name: "Perfect Soul Orb", rarity: "Secret", effect: "Treasures +1 rarity. Use it yourself", img: "perfect_soul_orb" },
   { name: "Stolen Page", rarity: "Secret", effect: "Copies a treasure twice. Use it yourself", img: "stolen_page" },
   { name: "Periapt of Sacrifice", rarity: "Secret", effect: "Swaps all treasures. Use it yourself", img: "periapt_of_sacrifice" },
@@ -1061,6 +1094,7 @@ const TREASURES = [
   { name: "Katana", rarity: "Epic", effect: "+15% Attack", img: "katana" },
   { name: "Burning Horn", rarity: "Epic", effect: "Burns deal +60% to Bleeding enemies", img: "burning_horn" },
   { name: "Ice War Fan", rarity: "Epic", effect: "-10% Enemy Speed (max -50% in total)", img: "ice_war_fan" },
+  { name: "Freezing Rapier", rarity: "Epic", effect: "Stunned, Frozen and Slowed enemies take +75% damage", img: "freezing_rapier" },
   { name: "Devil Chainsaw", rarity: "Epic", effect: "Bleeding enemies take +75% damage", img: "devil_chainsaw" },
   { name: "Yumi", rarity: "Epic", effect: "+20% Range", img: "yumi" },
   { name: "Kunai", rarity: "Rare", effect: "+8% Attack", img: "kunai" },
@@ -1178,7 +1212,7 @@ const SHOP_MAGIC = ["Archmage's Hat", "Magic Tome", "Mage Coat"], SHOP_PHYSICAL 
 const DMG = ["Magic", "Physical", "Both"];
 function renderShop() {
   const list = S.cfg.shopRank || [], off = S.cfg.shopOff || (S.cfg.shopOff = {}), dmg = S.cfg.dmgType || "Both";
-  [["#shopMin", "shopMinCoins"], ["#hoardMax", "hoardMaxCoins"]].forEach(([id, key]) => {
+  [["#shopMin", "shopMinCoins"], ["#ndShopMin", "ndShopMin"], ["#hoardMax", "hoardMaxCoins"]].forEach(([id, key]) => {
     const box = $(id);
     if (document.activeElement !== box) box.value = Math.max(0, +S.cfg[key] || 0);
     box.onchange = () => {
@@ -2486,7 +2520,7 @@ window.ui = {
     spotThumbDraw(); spotDotsDraw();
     const el = $("#spotList");
     el.innerHTML = list.length ? list.map((p, i) => `
-      <div class="item drag" data-i="${i}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span><span class="txt">x ${p[0]}, y ${p[1]}</span>
+      <div class="item drag" data-i="${i}"><span class="grip">${icon("grip-vertical")}</span><span class="num">${i + 1}</span><span class="txt">${p.length > 2 ? `Box ${p[2] - p[0]} × ${p[3] - p[1]}<small>x ${p[0]}–${p[2]}, y ${p[1]}–${p[3]}</small>` : `x ${p[0]}, y ${p[1]}`}</span>
         <span class="acts"><button class="del" data-a="del" aria-label="Remove">${icon("x")}</button></span>
       </div>`).join("")
       : `<div class="empty">No spots for ${esc(map)}. The placement pattern does the work.</div>`;

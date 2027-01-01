@@ -1,5 +1,22 @@
 window.CHANGELOG = [
   {
+    v: "1.2.2",
+    date: "2026-12-31",
+    items: [
+      "NewDungeons: after a defeat it goes back to the lobby or presses Retry. There's a switch for it on the Dashboard. It stops after 3 defeats in a row",
+      "NewDungeons: it no longer turns the camera, you already spawn facing the right way",
+      "NewDungeons: fixed it spending Room Keys by mistake. With Only treasure rooms with items I want on, no Room Key is used on a treasure it doesn't know",
+      "NewDungeons: knows Hidden Rooms (Curse of the Lost) and plays whatever room it turns out to be",
+      "NewDungeons: if an unlocked room has an item you don't want, it picks another room instead of going in",
+      "NewDungeons: only enters the Shop once you have enough coins (ModeConfig > Shop), or when it's the last thing before the Floor Boss",
+      "NewDungeons: with Curse of the Summoner, Great Tomb Ring is ignored",
+      "New treasures: Ice Lily and Freezing Rapier",
+      "NewDungeons: fixed the Shop taking Grimoire and Katana for other items, so your Shop order is followed",
+      "NewDungeons: saves a picture of every Shop it gets to, in the folder Logs > Shop",
+      "Spots: drag on the map picture to draw a box. Units go anywhere inside it. Boxes can be moved, resized by their corners and removed with a right-click",
+    ],
+  },
+  {
     v: "1.2.1",
     date: "2026-12-31",
     items: [

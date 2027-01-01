@@ -110,6 +110,7 @@
         </div></div>
         <div class="mode-sub" id="newDungeonsSub"><div class="mode-sub-in">
           <ol class="mode-steps" id="newDungeonsSteps" data-tip="What NewDungeons mode does, in order. It stops with a Discord message when you have no Dungeon Keys left"></ol>
+          <label class="toggle" data-key="ndLossLobby" style="flex:0 0 100%;margin:0" data-tip="What it presses after a DEFEAT. After 3 defeats in a row it stops"><span>Return to lobby after a defeat <small>On: goes to the lobby and opens the dungeon again. Off: presses Retry</small></span><i class="switch"></i></label>
         </div></div>
         <div class="mode-sub" id="mistyTowerSub"><div class="mode-sub-in">
           <div class="lbl" style="flex:none">After a round</div><div class="seg wide" id="segMtEnd" style="flex:1" data-tip="What it presses after a round. Next Floor / Retry: Next Floor after a VICTORY, Retry after a DEFEAT. Return to lobby: back to the lobby, then it starts over from Play"></div>
@@ -295,9 +296,9 @@
           <button id="spotThumb" data-tip="The map as the macro sees it when it places your units. Click it to see it in full size where Roblox is"><img alt="" hidden><span>No picture of this map yet</span></button>
         </div>
         <div class="row" style="margin-top:10px">
-          <button class="btn acc" id="spotPickBtn" data-cmd="spotPick" data-tip="Opens the map picture where Roblox is. Click to add spots, drag a spot to move it, right-click it to remove it. If there's no picture of this map yet, click open ground in Roblox instead"><svg class="i" data-icon="crosshair"></svg><span>Pick a spot</span></button>
+          <button class="btn acc" id="spotPickBtn" data-cmd="spotPick" data-tip="Opens the map picture where Roblox is. Click to add a spot, or drag to draw a box: units go anywhere inside it, from its middle outwards. Drag a spot or box to move it, pull a box's corners to resize it, right-click to remove it. If there's no picture of this map yet, click open ground in Roblox instead"><svg class="i" data-icon="crosshair"></svg><span>Pick spots or boxes</span></button>
           <span style="flex:1"></span>
-          <button class="btn" data-cmd="spotClear" data-tip="Removes every spot you saved for this map"><svg class="i" data-icon="trash-2"></svg>Clear placement units</button>
+          <button class="btn" data-cmd="spotClear" data-tip="Removes every spot and box you saved for this map"><svg class="i" data-icon="trash-2"></svg>Clear placement units</button>
           <button class="btn" data-cmd="shotClear" data-tip="Removes the picture of this map. The macro takes a new one the next time it walks there"><svg class="i" data-icon="trash-2"></svg>Clear map</button>
         </div>
       </div>
@@ -305,7 +306,7 @@
         <h3>Record Placement</h3>
         <p class="sub">Choose where your units go on this map</p>
         <div class="row">
-          <button class="btn acc" id="recMap" data-tip="Shows the picture of the map where Roblox is. Click to add a spot, drag a spot to move it, right-click it to remove it"><svg class="i" data-icon="image"></svg><span>Choose on the map</span></button>
+          <button class="btn acc" id="recMap" data-tip="Shows the picture of the map where Roblox is. Click to add a spot, or drag to draw a box: units go anywhere inside it. Drag a spot or box to move it, right-click to remove it"><svg class="i" data-icon="image"></svg><span>Choose on the map</span></button>
           <button class="btn" data-cmd="recordPlace" data-tip="Does the camera and the walk first. Then press a unit's key (1-6) and place it. F6 when you're done, F3 cancels"><svg class="i" data-icon="footprints"></svg>Walk there and place</button>
         </div>
       </div>
@@ -382,6 +383,7 @@
       <div class="pane" data-cfg="NewDungeons" data-nd="1">
         <h3>Shop</h3>
         <p class="sub">What it buys, first choice at the top. Drag to change the order. If it can't pay for one, it tries the next. It never buys the ones you switch off</p>
+        <div class="row" style="margin-bottom:6px"><div class="lbl">Only enter with at least<small>With fewer coins it does the other rooms first, and the Shop last, before the Floor Boss. 0 = no limit</small></div><label class="fld"><input type="number" id="ndShopMin" min="0" max="99999" step="100" value="200" style="width:84px" aria-label="Coins needed to enter the Shop">coins</label></div>
         <div class="list scroll" id="ndShop" style="max-height:345px"></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="2">
@@ -410,9 +412,9 @@
         <div class="nd-have" id="ndHave"></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="4">
-        <h3>Conditionals</h3>
+        <h3>Conditionals: Chest &amp; Shrine</h3>
         <p class="sub">What the macro does differently while you have a curse in My curses</p>
-        <div class="item tall treasure nd-cond" id="ndCondSummon"><img src="img/treasures/curse_summoner.png" alt=""><span class="txt">Curse of the Summoner<small>Don't place my summoners. Click their slots</small></span><span class="nd-slots" data-slots="ndSummonSlots"></span><label class="toggle" data-key="ndCurseUnits" aria-label="Use this conditional" data-tip="On: every build order step of the highlighted slots is skipped while Curse of the Summoner is in My curses"><i class="switch"></i></label></div>
+        <div class="item tall treasure nd-cond" id="ndCondSummon"><img src="img/treasures/curse_summoner.png" alt=""><span class="txt">Curse of the Summoner<small>Skips these slots and Great Tomb Ring</small></span><span class="nd-slots" data-slots="ndSummonSlots"></span><label class="toggle" data-key="ndCurseUnits" aria-label="Use this conditional" data-tip="On: every build order step of the highlighted slots is skipped while Curse of the Summoner is in My curses. Great Tomb Ring isn't bought or picked, and its treasure room is only used when nothing else is left"><i class="switch"></i></label></div>
         <div class="item tall treasure nd-cond" id="ndCondIso"><img src="img/treasures/curse_isolation.png" alt=""><span class="txt">Curse of Isolation<small>Don't place my buffers. Click their slots</small></span><span class="nd-slots" data-slots="ndIsoSlots"></span><label class="toggle" data-key="ndIsoUnits" aria-label="Use this conditional" data-tip="On: every build order step of the highlighted slots is skipped while Curse of Isolation is in My curses"><i class="switch"></i></label></div>
         <div class="item tall treasure nd-cond" data-tip="While Curse of Solitude is in My curses, each slot is placed once. A build order like 1 3 3 3 becomes 1 3"><img src="img/treasures/curse_solitude.png" alt=""><span class="txt">Curse of Solitude<small>Places only 1 of each unit</small></span><b class="nd-always">Always on</b></div>
         <div class="item tall treasure nd-cond" data-tip="While Curse of Repulsion is in My curses, the macro leaves 3x as much space between units. If they don't all fit like that, it puts them closer together"><img src="img/treasures/curse_repulsion.png" alt=""><span class="txt">Curse of Repulsion<small>Units are 3x as big, so it places them further apart</small></span><b class="nd-always">Always on</b></div>
@@ -420,7 +422,7 @@
       <div class="pane" data-cfg="NewDungeons" data-nd="3">
         <h3>Treasures</h3>
         <p class="sub">Items you get by beating a room, and what they do</p>
-        <label class="toggle" data-key="ndOnlyWanted" data-tip="Off: goes to every treasure room. On: treasure rooms with an item you switch off below are only used when nothing else is left. Items the macro doesn't know yet still count as wanted, and it saves a picture of them"><span>Only treasure rooms with items I want<small>Off: goes to all of them. On: switch off the ones you don't want. It checks what's in a room by resting the mouse on it</small></span><i class="switch"></i></label>
+        <label class="toggle" data-key="ndOnlyWanted" data-tip="Off: goes to every treasure room. On: treasure rooms with an item you switch off below are only used when nothing else is left. Items the macro doesn't know yet still count as wanted, but it never uses a Room Key on them, or on a Hidden Room (Curse of the Lost). It saves a picture of them"><span>Only treasure rooms with items I want<small>Off: goes to all of them. On: switch off the ones you don't want. It checks what's in a room by resting the mouse on it</small></span><i class="switch"></i></label>
         <div class="list" id="treasureList"></div>
         <h3 style="margin-top:14px">Other rewards</h3>
         <div class="list" id="rewardList"></div>

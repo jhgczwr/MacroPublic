@@ -1,8 +1,8 @@
 ﻿#Requires AutoHotkey v2.0
 
 global ND_VIEW := [154, 188, 484, 386]
-global ndIntro := true, ndLostAt := 0, ndLosses := 0, ndKeys := "", ndShopped := false, ndShrined := false
-global ndMark := "", ndTook := ""
+global ndIntro := true, ndBack := false, ndLostAt := 0, ndLosses := 0, ndKeys := "", ndCoins := "", ndShopped := false, ndShrined := false
+global ndMark := "", ndTook := "", ndBlind := false
 
 NewDungeonsMode() => cfg.Has("mode") && cfg["mode"] = "NewDungeons"
 ND_ROOMS() => ["Normal Chest Room", "Battle Room", "Shrine", "Floor Boss", "Vault", "Key Room", "Treasure Room", "Coin Room", "Star Room", "Lotus Garden", "Secret Room", "Forge", "Cursed Room", "Shop"]
@@ -23,6 +23,8 @@ NdRoomsText(v) {
 }
 
 NdRank(name, &off := false) {
+    if name = "Hidden Room"
+        name := "Battle Room"
     for i, part in StrSplit(NdRoomsText(cfg.Get("ndRooms", "")), ",") {
         off := SubStr(part, 1, 1) = "-"
         if (off ? SubStr(part, 2) : part) = name
@@ -37,6 +39,8 @@ NdRoomOf(txt) {
         ["Lotus Garden", "lotus|garden"], ["Secret Room", "secret"], ["Forge", "\bforge"], ["Coin Room", "\bc[o0][il1]n"], ["Floor Boss", "\bboss"],
         ["Battle Room", "batt|attle"], ["Cursed Room", "\bcurse"], ["Shrine", "shr[il1]n"], ["Shop", "\bsh[o0]p"], ["Crossroads", "cross|roads"],
         ["Locked Path", "lock\w* *path"], ["Empty Room", "emp[t+]y"], ["Unknown Room", "unknow"], ["Select a Room", "select"], ["Start", "\bstart"]]
+    if RegExMatch(txt, "i)hidd[eo]|[il1]dden|of *the *l[o0]st")
+        return "Hidden Room"
     best := "", at := 9999
     for w in words
         if (p := RegExMatch(txt, "i)" w[2])) && p < at
@@ -84,7 +88,10 @@ NdItemAt(file := "newdungeon_items.txt", x := 548, y := 252, tries := 70, least 
 
 NdItemsText(v) => SubStr(RegExReplace(v, "[^a-z0-9_,]"), 1, 2000)
 NdItemOff(id) => InStr("," cfg.Get("ndItemsOff", "") ",", "," id ",") ? true : false
-NdNotWanted(c) => cfg.Get("ndOnlyWanted", 0) && c.name = "Treasure Room" && c.HasOwnProp("item") && IsObject(c.item) && NdItemOff(c.item.id)
+NdUseless(id) => id = "great_tomb_ring" && cfg.Get("ndCurseUnits", 0) && IndexOf(NdHaveList(), "Curse of the Summoner") ? true : false
+NdNotWanted(c) => c.name = "Treasure Room" && c.HasOwnProp("item") && IsObject(c.item) && (NdUseless(c.item.id) || cfg.Get("ndOnlyWanted", 0) && NdItemOff(c.item.id))
+
+NdUnsure(c) => cfg.Get("ndOnlyWanted", 0) && (c.name = "Hidden Room" || c.name = "Treasure Room" && (!c.HasOwnProp("item") || !IsObject(c.item) || c.item.id = "unknown"))
 
 NdKeyMin() => ClampInt(cfg.Get("ndKeyMin", 1), 1, 20, 1)
 NdKeyRoomsText(v) {
@@ -96,7 +103,7 @@ NdKeyRoomsText(v) {
 }
 NdKeyAlways(name) => InStr("," cfg.Get("ndKeyRooms", "") ",", "," name ",") ? true : false
 NdMayUnlock(c) {
-    if NdNotWanted(c)
+    if NdNotWanted(c) || NdUnsure(c)
         return false
     if NdKeyAlways(c.name)
         return true
@@ -139,6 +146,8 @@ NdUnlock(c, known) {
 }
 
 NdTitle() {
+    if NdItemAt("newdungeon_titles.txt", 501, 212, , 14)
+        return "Hidden Room"
     for tf in [{scale: 3, grayscale: true}, {scale: 3, grayscale: true, invertcolors: true}, {scale: 2}] {
         try {
             WinGetClientPos &ox, &oy, , , RBX
@@ -239,13 +248,24 @@ NdButton(&bx := 0, &by := 0) {
                 }
                 y++
             }
-            return right - left >= 60 ? "Unlock" : right - left >= 42 ? "Reveal" : "Enter"
+            wl := 999, wr := 0, x := 496
+            while x <= 630 {
+                NdRgb(scr, ox + x, oy + first, &r, &g, &b)
+                if NdButtonGreen(r, g, b)
+                    wl := Min(wl, x), wr := Max(wr, x)
+                x++
+            }
+            part := (right - left) / Max(wr - wl, 1)
+            return part >= 0.6 ? "Unlock" : part >= 0.44 ? "Reveal" : "Enter"
         }
     }
     return dim >= 4 ? "Dim" : ""
 }
 
 NdOverUp() => ColorShare(236, 105, 388, 111, NdGreen) >= 0.8 && ColorShare(408, 105, 564, 111, NdYellow) >= 0.8
+
+NdRetryUp() => ColorShare(156, 105, 292, 111, (r, g, b) => r <= 60 && g >= 190 && b >= 210) >= 0.8 && ColorShare(332, 105, 476, 111, NdGreen) >= 0.8
+    && ColorShare(504, 105, 648, 111, NdYellow) >= 0.8
 
 NdNextUp() => ColorShare(276, 379, 366, 385, NdGreen) >= 0.7 && ColorShare(180, 379, 252, 409, IsDarkish) >= 0.7
     && ColorShare(392, 379, 480, 409, IsDarkish) >= 0.7
@@ -353,7 +373,14 @@ NdTick() {
     }
     if NdAskUp() {
         ndLostAt := 0
-        NdBattle("")
+        NdHiddenAsk() ? NdHidden() : NdBattle("")
+        return
+    }
+    if NdMapUp() && NdAskUp(&by, NdRed) && NdShopAsk() {
+        ndLostAt := 0
+        Clk(480, by)
+        RbxMove(565, 200)
+        Wait(1000)
         return
     }
     if NdMapUp() && NdAskUp(, NdRed) && NdBossAsk() {
@@ -377,9 +404,9 @@ NdTick() {
             NdOpen()
         return
     }
-    if stageActive || IsLoaded() || NdOverUp() || NdNextUp() {
+    if stageActive || IsLoaded() || NdOverUp() || NdNextUp() || NdRetryUp() {
         ndLostAt := 0
-        if NdOverUp() || NdNextUp() || StageOver()
+        if NdOverUp() || NdNextUp() || NdRetryUp() || StageOver()
             NdEnd()
         else
             PlayStage()
@@ -483,7 +510,9 @@ NdNoKeys() {
 }
 
 NdMenu() {
-    if NdNoKeys() {
+    global ndBack
+    back := ndBack, ndBack := false
+    if !back && NdNoKeys() {
         AddLog("NewDungeons: no Dungeon Keys left. Stopping")
         SendWebhook("NewDungeons: no keys left", "You're out of Dungeon Keys. " Summary(), 0xF59E0B)
         Notify("No Dungeon Keys left", "bad")
@@ -757,9 +786,11 @@ ND_DIGITS() => Map("0", "..###...#..##.##...####...####...##.##..#...###..", "1"
 
 NdGold(r, g, b) => r >= 165 && g >= 110
 
-NdDigit(rows, from, to) {
+ND_COIN_DIGITS() => Map("0", "..###...#..##.##...####...####...##.##..#...###..", "1", ".###...###....##....##....##...###..######", "2", ".#####.##...##....###..####..####..###....#######", "3", ".######....##....###...#####.....#####..##.#####.", "4", "...###...####..##.##.##..##.#######....##.....##.", "5", ".####..##...#.###..#..####..#..#####....##.#####.", "6", "..####..##....###....######.##...####...##.#####.", "7", "########...##....###....#.....##.....##.....##...", "8", "######.##.....######......##.....####...##.#####.", "9", ".#####.##...####...##.######....###....##..####..")
+
+NdDigit(rows, from, to, shapes := 0) {
     best := "", least := 0.25
-    for d, shape in ND_DIGITS() {
+    for d, shape in shapes ? shapes : ND_DIGITS() {
         w := StrLen(shape) // 7
         if Abs(to - from + 1 - w) > 1
             continue
@@ -836,6 +867,95 @@ NdKeyCount(&place := 0) {
         x++
     }
     return StrLen(out) <= 2 ? out : ""
+}
+
+NdCoinCount() {
+    rows := []
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop 21 {
+            y := 154 + A_Index, row := ""
+            loop 58 {
+                NdRgb(scr, ox + 587 + A_Index, oy + y, &r, &g, &b)
+                row .= NdGold(r, g, b) ? "#" : "."
+            }
+            rows.Push(row)
+        }
+    }
+    if rows.Length < 21
+        return ""
+    top := 0
+    loop 10 {
+        at := A_Index + 2, full := !InStr(SubStr(rows[at - 1], 47), "#") && !InStr(SubStr(rows[at + 7], 47), "#")
+        loop 7
+            full := full && InStr(SubStr(rows[at + A_Index - 1], 47), "#")
+        if full {
+            top := at
+            break
+        }
+    }
+    if !top
+        return ""
+    seven := []
+    loop 7
+        seven.Push(rows[top + A_Index - 1])
+    out := "", to := 0, gap := 0, x := 58
+    while x >= 1 {
+        ink := false
+        for row in seven
+            ink := ink || SubStr(row, x, 1) = "#"
+        if ink
+            to := to ? to : x, gap := 0
+        else {
+            if to {
+                while to > x {
+                    from := to - x > 8 ? to - 6 : x + 1
+                    if (d := NdDigit(seven, from, to, ND_COIN_DIGITS())) = ""
+                        return ""
+                    out := d out, to := from - 1
+                }
+                to := 0
+            }
+            if ++gap >= 5 && out != ""
+                break
+        }
+        x--
+    }
+    return StrLen(out) <= 5 ? out : ""
+}
+
+NdReadCoins() {
+    global ndCoins
+    n := ""
+    loop 3 {
+        Stale()
+        if (n := NdCoinCount()) != ""
+            break
+        Wait(200)
+    }
+    was := ndCoins, ndCoins := n = "" ? "?" : String(Integer(n))
+    if ndCoins != was
+        AddLog("NewDungeons: coins: " (n = "" ? "couldn't read the number" : ndCoins))
+}
+
+NdShopMin() => ClampInt(cfg.Get("ndShopMin", 200), 0, 99999, 200)
+NdShopPoor() => NdShopMin() > 0 && !(IsInteger(ndCoins) && ndCoins >= NdShopMin())
+NdShopWait(rooms) {
+    if !NdShopPoor()
+        return rooms
+    wanted := false, other := false, boss := false, out := []
+    for c in rooms {
+        if c.name = "Shop"
+            continue
+        out.Push(c)
+        if c.name = "Floor Boss" {
+            boss := true
+            continue
+        }
+        NdRank(c.name, &off)
+        other := true, wanted := wanted || !off && !NdNotWanted(c)
+    }
+    return wanted || other && !boss ? out : rooms
 }
 
 NdReadKeys() {
@@ -956,14 +1076,18 @@ NdRead(c) {
     bx := 0, by := 0
     c.what := NdButton(&bx, &by), c.bx := bx, c.by := by
     c.name := NdTitle()
+    if c.what = "Reveal" && (c.kind = "treasure" || IndexOf(ND_ROOMS(), c.name))
+        c.what := "Unlock"
     if (c.name = "" || c.name = "Battle Room") && NdItemAt("newdungeon_icons.txt", , , , 18, [1, 1.08])
         c.name := "Normal Chest Room"
     if c.name = ""
         c.name := c.kind = "boss" ? "Floor Boss" : c.kind = "secret" ? "Secret Room" : c.kind = "treasure" ? "Treasure Room" : c.what = "Reveal" ? "Crossroads" : c.what = "Enter" ? "Shop" : "Battle Room"
     if c.what = "" && (NdOtherButton() || c.name = "Unknown Room")
         c.what := "Dim"
-    c.item := c.name = "Treasure Room" ? NdItemAt(, , , , 22, [1, 1.1]) : 0
-    if c.name = "Cursed Room" && (icon := NdItemAt("newdungeon_roomcurses.txt"))
+    if c.name = "Hidden Room"
+        NdHaveAdd("Curse of the Lost")
+    c.item := c.name = "Treasure Room" ? NdItemAt(, , , , 18, [1, 1.1]) : 0
+    if c.name = "Cursed Room" && (icon := NdItemAt("newdungeon_roomcurses.txt", , , , 12))
         c.curse := icon.name
 }
 
@@ -1061,7 +1185,7 @@ NdMap() {
         return
     }
     reopened := 0
-    NdReadKeys()
+    NdReadKeys(), NdReadCoins()
     known := Map(), done := Map(), v := {at: NdTune(at), col: 0, row: 0, free: true, open: 0}, told := "", sure := Map()
     NdMerge(known, NdScan(at), 0, 0)
     if NdButton() = "" || NdDoneAt(at)
@@ -1120,10 +1244,10 @@ NdMap() {
             continue
         boss := NdBoss(known), list := ""
         for c in NdReach(known, done)
-            list .= (list = "" ? "" : ", ") NdName(c) (NdAvoided(c) ? " avoiding " (c.HasOwnProp("curse") && c.curse != "" ? c.curse : "an unknown curse") : "") (c.what = "Dim" ? " locked" : c.what != "Unlock" ? "" : NdMayUnlock(c) ? " locked, can use a key" : " locked, saving the key")
+            list .= (list = "" ? "" : ", ") NdName(c) (NdAvoided(c) ? " avoiding " (c.HasOwnProp("curse") && c.curse != "" ? c.curse : "an unknown curse") : "") (c.what = "Dim" ? " locked" : c.what != "Unlock" ? "" : NdMayUnlock(c) ? " locked, can use a key" : " locked, saving the key") (c.name = "Shop" && NdShopPoor() ? " waiting for " NdShopMin() " coins" : "")
         if list != told
             told := list, AddLog("NewDungeons: rooms: " (list = "" ? "none" : list))
-        pick := NdPick(NdKeyFirst(rooms), boss)
+        pick := NdPick(NdKeyFirst(NdShopWait(rooms)), boss)
         if !pick {
             NdStop("no_room", avoided ? "the only way on is a Cursed Room with a curse you avoid or it doesn't know" : kept ? "only locked rooms are left and your settings are saving the Room Keys (you have " ndKeys ", using them from " NdKeyMin() ")" : "no room to go to: the ones left need a Room Key or aren't open yet")
             return
@@ -1153,9 +1277,15 @@ NdMap() {
         if pick.what = "Unlock" {
             if !NdMayUnlock(pick)
                 continue
+            was := pick.name
             if !NdUnlock(pick, known)
                 return
             NdNote(pick.what)
+            if pick.what != "Unlock" && (was = "Hidden Room" || NdNotWanted(pick)) {
+                pick.fresh := NdNewItem(pick)
+                AddLog("NewDungeons: unlocked, it's the " NdName(pick) ". Choosing again")
+                continue
+            }
         }
         if pick.what = "" || pick.what = "Dim" || pick.what = "Unlock" || pick.what = "Reveal"
             continue
@@ -1342,7 +1472,7 @@ NdItems(what) {
 
 NdItemSig(p) => NdSig(p.x - 12, p.y - 11, p.x + 12, p.y + 6, 2)
 
-NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room"], c.name)
+NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room", "Hidden Room"], c.name)
 
 NdItemAsk(c) => cfg.Get("ndOnlyWanted", 0) && c.name = "Treasure Room" && !IsObject(c.item) && c.what != "" && c.what != "Dim" && NdItems(c.what).Length > 0
 
@@ -1385,7 +1515,7 @@ NdTreasureCheck(c) {
     c.item := {id: got ? got.id : "unknown", name: got ? got.name : "new item", dots: dots}
     if dots.Length = 150
         NdItemList().Push(c.item)
-    AddLog("NewDungeons: the treasure in the " NdName(c) (got ? "" : " isn't one it knows, it counts as wanted"))
+    AddLog("NewDungeons: the treasure in the " NdName(c) (got ? "" : " isn't one it knows, it counts as wanted but no Room Key is used on it"))
 }
 
 NdNewItem(c) {
@@ -1448,6 +1578,10 @@ NdReveal(v, known) {
     loop 3 {
         if NdButton(&bx, &by) != "Reveal"
             break
+        if IndexOf(ND_ROOMS(), title := NdTitle()) {
+            NdStop("reveal", "the button of the " title " looks like Reveal, it could cost Room Keys")
+            return false
+        }
         AddLog("NewDungeons: Crossroads, pressing Reveal")
         Clk(bx, by)
         RbxMove(565, 200)
@@ -1463,7 +1597,7 @@ NdReveal(v, known) {
     return true
 }
 
-ND_TREASURES() => [["inverted_spear", "Inverted Spear"], ["sacred_mirrorblade", "Sacred Mirrorblade"], ["archmages_hat", "Archmage's Hat"], ["three_sword_set", "Three-Sword Set"], ["flash_beads", "Flash Beads"], ["heavens_disc", "Heaven's Disc"], ["idol_mic", "Idol Mic"], ["warlords_wheel", "Warlord's Wheel"], ["philosophers_stone", "Philosopher's Stone"], ["zodiac_keys", "Zodiac Keys"], ["cursed_finger", "Cursed Finger"], ["shimmering_moon_fragment", "Shimmering Moon Fragment"], ["mist_katana", "Mist Katana"], ["bloodcurdling_katana", "Bloodcurdling Katana"], ["wisteria_stinger", "Wisteria Stinger"], ["engine_boots", "Engine Boots"], ["kanabo", "Kanabo"], ["grimoire", "Grimoire"], ["spirit_bow", "Spirit Bow"], ["great_tomb_ring", "Great Tomb Ring"], ["lucky_cat", "Lucky Cat"], ["operating_room", "Operating Room"], ["golden_fruit", "Golden Fruit"], ["mana_staff", "Mana Staff"], ["perfect_soul_orb", "Perfect Soul Orb"], ["stolen_page", "Stolen Page"], ["periapt_of_sacrifice", "Periapt of Sacrifice"], ["elf_staff", "Elf Staff"], ["power_scouter", "Power Scouter"], ["katana", "Katana"], ["burning_horn", "Burning Horn"], ["ice_war_fan", "Ice War Fan"], ["devil_chainsaw", "Devil Chainsaw"], ["yumi", "Yumi"], ["kunai", "Kunai"], ["haori", "Haori"], ["shuriken", "Shuriken"]]
+ND_TREASURES() => [["inverted_spear", "Inverted Spear"], ["sacred_mirrorblade", "Sacred Mirrorblade"], ["archmages_hat", "Archmage's Hat"], ["three_sword_set", "Three-Sword Set"], ["flash_beads", "Flash Beads"], ["heavens_disc", "Heaven's Disc"], ["idol_mic", "Idol Mic"], ["warlords_wheel", "Warlord's Wheel"], ["philosophers_stone", "Philosopher's Stone"], ["zodiac_keys", "Zodiac Keys"], ["cursed_finger", "Cursed Finger"], ["shimmering_moon_fragment", "Shimmering Moon Fragment"], ["mist_katana", "Mist Katana"], ["bloodcurdling_katana", "Bloodcurdling Katana"], ["wisteria_stinger", "Wisteria Stinger"], ["engine_boots", "Engine Boots"], ["kanabo", "Kanabo"], ["grimoire", "Grimoire"], ["spirit_bow", "Spirit Bow"], ["great_tomb_ring", "Great Tomb Ring"], ["lucky_cat", "Lucky Cat"], ["operating_room", "Operating Room"], ["golden_fruit", "Golden Fruit"], ["mana_staff", "Mana Staff"], ["ice_lily", "Ice Lily"], ["perfect_soul_orb", "Perfect Soul Orb"], ["stolen_page", "Stolen Page"], ["periapt_of_sacrifice", "Periapt of Sacrifice"], ["elf_staff", "Elf Staff"], ["power_scouter", "Power Scouter"], ["katana", "Katana"], ["burning_horn", "Burning Horn"], ["ice_war_fan", "Ice War Fan"], ["freezing_rapier", "Freezing Rapier"], ["devil_chainsaw", "Devil Chainsaw"], ["yumi", "Yumi"], ["kunai", "Kunai"], ["haori", "Haori"], ["shuriken", "Shuriken"]]
 ND_VAULT() {
     ids := []
     for t in ND_TREASURES()
@@ -1589,6 +1723,8 @@ NdTreasureLook(cx, cy, size) {
 }
 
 NdShopRank(id) {
+    if NdUseless(id)
+        return 0
     for i, part in StrSplit(NdShopText(cfg.Get("ndShop", "")), ",")
         if part = id
             return i
@@ -1600,7 +1736,10 @@ NdShopGold(r, g, b) => r >= 190 && g >= 140 && b <= 160 && r >= b + 70
 NdShopRed(r, g, b) => r >= 200 && g <= 110 && b <= 110
 
 NdShopIcon(y) {
-    return NdItemAt("newdungeon_shop.txt", 370, y - 10, 25)
+    if item := NdItemAt("newdungeon_shop.txt", 370, y - 10, 25, 10)
+        return item
+    item := NdItemAt("newdungeon_shop.txt", 370, y - 10, 25)
+    return item && item.id = "room_key" ? item : 0
 }
 
 NdShopNameOf(txt) => RegExMatch(txt, "i)room +ke[yv]") ? {id: "room_key", name: "Room Key"} : NdTreasureOf(txt)
@@ -1676,11 +1815,23 @@ NdShopPaid(coins) {
     return false
 }
 
+NdShopShot() {
+    dir := A_ScriptDir "\Logs\Shop"
+    try {
+        DirCreate dir
+        name := "shop_" FormatTime(, "yyyy-MM-dd_HH-mm-ss") ".png"
+        Stale()
+        if CaptureGamePng(dir "\" name)
+            AddLog("NewDungeons: saved a picture of the Shop: Logs\Shop\" name)
+    }
+}
+
 NdShop() {
     global ndShopped := true
     Step("NewDungeons: Shop")
     RbxMove(250, 400)
     Wait(800)
+    NdShopShot()
     bought := Map(), tried := Map(), told := false
     loop 10 {
         Stale()
@@ -1757,6 +1908,17 @@ NdEnter(room, bx, by) {
         NdSecret()
         return
     }
+    if room.name = "Hidden Room" {
+        NdHidden()
+        return
+    }
+    asked := 0
+    while room.name = "Shop" && asked < 3 && WaitFor(() => (Stale(), NdShopUp() || NdAskUp(, NdRed)), 4000, 250) && !NdShopUp() && NdAskUp(&by, NdRed) {
+        asked++
+        Clk(322, by)
+        RbxMove(565, 200)
+        Wait(800)
+    }
     if WaitFor(() => (Stale(), NdShopUp() || NdShrineUp() || NdVaultUp()), 8000, 250) {
         NdShopUp() ? NdShop() : NdVaultUp() ? NdVault() : NdShrine()
         return
@@ -1764,6 +1926,69 @@ NdEnter(room, bx, by) {
     NdShot("inside")
     NdStop("", "the inside of this room isn't known yet. Send the inside_... picture from Logs\newdungeons, or a recording")
 }
+
+NdHiddenAsk() => NdDealAsk("hidden|stays|until|enter +room", false, "boss|shop")
+
+NdHidden() {
+    static missed := 0
+    Step("NewDungeons: Hidden Room")
+    global ndBlind, ndShopped, ndShrined
+    pressed := 0, gone := 0, stay := 0, left := false
+    loop 200 {
+        Wait(250)
+        Stale()
+        if NdShopUp() || NdShrineUp() || NdVaultUp() {
+            missed := 0
+            AddLog("NewDungeons: the Hidden Room is a " (NdShopUp() ? "Shop" : NdVaultUp() ? "Vault" : "Shrine"))
+            NdShopUp() ? NdShop() : NdVaultUp() ? NdVault() : NdShrine()
+            return
+        }
+        if NdSecretUp() && NdSecretAsk() {
+            missed := 0
+            NdSecret()
+            return
+        }
+        if NdAskUp(&by) || NdAskUp(&by, NdRed) && NdShopAsk() {
+            gone := 0, stay := 0
+            if ++pressed > 4
+                break
+            AddLog("NewDungeons: pressing Enter in the window")
+            Clk(322, by)
+            RbxMove(565, 200)
+            Wait(1000)
+            continue
+        }
+        if NdMapUp() {
+            gone := 0
+            if ++stay >= 24
+                break
+            continue
+        }
+        if NdOverUp() {
+            gone := 0
+            continue
+        }
+        left := left || !IsLoaded()
+        if ++gone < 16
+            continue
+        missed := 0
+        if !left
+            WaitFor(() => (Stale(), !IsLoaded()), 15000, 250)
+        ndShopped := false, ndShrined := false, ndBlind := true
+        AddLog("NewDungeons: entering the Hidden Room")
+        LoadStage("")
+        return
+    }
+    if NdMapUp() && !NdAskUp() && ++missed < 3 {
+        AddLog("NewDungeons: still on the map, looking at the rooms again")
+        return
+    }
+    missed := 0
+    NdShot("inside")
+    NdStop("", "the Hidden Room didn't open, or its inside isn't known yet. Send the inside_... picture from Logs\newdungeons")
+}
+
+NdShopAsk() => NdDealAsk("enter +shop|shop\?|coins", false, "boss|unused|depth")
 
 NdSecretAsk() {
     for tf in [{scale: 3, grayscale: true}, {scale: 2}, {scale: 3, grayscale: true, invertcolors: true}] {
@@ -1965,7 +2190,7 @@ NdCurseMark() {
     return out
 }
 NdCurseNum(mark) {
-    static known := Map("28.50.99.99.99.38.28", 0, "12.14.12.12.12.12.63", 1, "126.48.24.60.96.99.62", 3, "56.60.54.51.127.48.48", 4)
+    static known := Map("28.50.99.99.99.38.28", 0, "12.14.12.12.12.12.63", 1, "62.99.112.60.30.7.127", 2, "126.48.24.60.96.99.62", 3, "56.60.54.51.127.48.48", 4)
     return known.Get(mark, -1)
 }
 
@@ -2009,7 +2234,7 @@ NdGotCurse() {
 }
 
 NdCurseSync() {
-    global ndMark, ndTook
+    global ndMark, ndTook, ndBlind := false
     static told := ""
     mark := NdCurseMark()
     if mark = ""
@@ -2121,7 +2346,7 @@ NdCurseRoom(c) {
 }
 
 NdShrineRead() {
-    icon := NdItemAt("newdungeon_curses.txt", 331, 333, 25), first := ""
+    icon := NdItemAt("newdungeon_curses.txt", 331, 333, 25, 12), first := ""
     for tf in [{scale: 4, grayscale: true}, {scale: 4, grayscale: true, invertcolors: true}, {scale: 3}, {scale: 5, grayscale: true}] {
         try {
             WinGetClientPos &ox, &oy, , , RBX
@@ -2254,11 +2479,11 @@ NdVault() {
             pool.Push({y: y, name: "one it doesn't know"})
             continue
         }
-        rank := IndexOf(order, t.id)
+        rank := NdUseless(t.id) ? 0 : IndexOf(order, t.id)
         if rank
             pool.Push({y: y, name: t.name})
         else
-            rank := 1000 + IndexOf(order, "-" t.id)
+            rank := NdUseless(t.id) ? 2000 : 1000 + IndexOf(order, "-" t.id)
         if !best || rank < bestRank
             best := {y: y, name: t.name}, bestRank := rank
     }
@@ -2538,23 +2763,93 @@ NdNextFloor() {
         NdStop("floor", "Next Floor didn't open the next floor")
 }
 
+NdGoLobby() {
+    Step("NewDungeons: Return to lobby")
+    AddLog("NewDungeons: lost" (ndLosses > 1 ? " " ndLosses " times in a row" : "") ", pressing Return to lobby")
+    gone := false
+    loop 3 {
+        Clk(400, 121)
+        if gone := WaitFor(() => (Stale(), !NdRetryUp()), 4000, 250)
+            break
+    }
+    if !gone
+        return false
+    global ndBack := true
+    RbxMove(565, 200)
+    t0 := A_TickCount, shot := false
+    while A_TickCount - t0 < 100000 {
+        Stale()
+        if CheckConnection() || NdMapUp() || NdMenuUp()
+            return true
+        if Det("Lobby") {
+            Wait(2000)
+            return true
+        }
+        if !shot && A_TickCount - t0 > 20000
+            shot := true, NdScreen("to_lobby")
+        Wait(250)
+    }
+    NdStop("lobby", "Return to lobby didn't get back to the lobby")
+    return true
+}
+
+NdRetry() {
+    Step("NewDungeons: Retry")
+    AddLog("NewDungeons: lost" (ndLosses > 1 ? " " ndLosses " times in a row" : "") ", pressing Retry")
+    gone := false
+    loop 3 {
+        Clk(224, 121)
+        if gone := WaitFor(() => (Stale(), !NdRetryUp()), 4000, 250)
+            break
+    }
+    if !gone
+        return false
+    Wait(700)
+    Stale()
+    if !IsLoaded()
+        NdScreen("retry")
+    t0 := A_TickCount
+    while A_TickCount - t0 < 8000 {
+        Stale()
+        if NdMapUp() || NdMenuUp() || Det("Lobby")
+            return true
+        if !IsLoaded() || Det("VoteStart")
+            break
+        Wait(250)
+    }
+    LoadStage(curMap = "Unknown" ? "" : curMap)
+    return true
+}
+
 NdEnd() {
-    global ndLosses
+    global ndLosses, ndTook, ndBlind
     if stageActive {
         ReadResult()
         FinishStage()
         ndLosses := lastResult = "loss" ? ndLosses + 1 : 0
         if ndLosses >= 3 {
+            ndLosses := 0
             NdStop("", "lost 3 rounds in a row")
             return
         }
     }
     Step("NewDungeons: Open Dungeon")
-    t0 := A_TickCount, poke := 0
+    t0 := A_TickCount, poke := 0, retries := 0
     while A_TickCount - t0 < 45000 {
         Stale()
+        if ndBlind && (got := NdGotCurse()) != ""
+            ndTook := got, ndBlind := false, AddLog("NewDungeons: the Hidden Room gave " got)
         if NdMapUp() || NdMenuUp() || NdShopUp() || NdVaultUp() || NdChestsUp() || NdFloorUp() || NdLastUp() || NdEndUp() || Det("Lobby")
             return
+        if NdRetryUp() {
+            home := cfg.Get("ndLossLobby", 1)
+            if !retries++ && (home ? NdGoLobby() : NdRetry())
+                return
+            AddLog("NewDungeons: " (home ? "Return to lobby" : "Retry") " didn't work, pressing Open Dungeon")
+            Clk(576, 121)
+            if WaitFor(() => (Stale(), NdMapUp() || NdMenuUp()), 4000, 250)
+                return
+        }
         if NdOverUp() {
             Clk(488, 121)
             if WaitFor(() => (Stale(), NdMapUp() || NdMenuUp() || NdShopUp() || NdChestsUp() || NdFloorUp() || NdLastUp() || NdEndUp()), 4000, 250)

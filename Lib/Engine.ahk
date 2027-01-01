@@ -4126,7 +4126,7 @@ GoToSpot(mapName, walk := true, force := false) {
     if tp
         TeleportToSpawn()
     if cfg["zoom"]
-        CamLineUp(NightmareMode() || MistyTowerNoStraight() || FoolNoStraight() ? -1 : 0)
+        CamLineUp(NightmareMode() || MistyTowerNoStraight() || FoolNoStraight() || NdNoStraight() ? -1 : 0)
     if tp && walk
         WalkRoute(mapName)
 }
@@ -4807,6 +4807,7 @@ KeyTurn(want, face, again := true) {
 CamFineOn() => cfg.Has("camFine") && cfg["camFine"]
 DungeonNoStraight() => cfg.Get("dgNoStraight", 0) && cfg.Get("mode", "Dungeon") = "Dungeon" && !challengeOn
 FoolNoStraight() => cfg.Get("foolNoStraight", 0) && FoolMode()
+NdNoStraight() => cfg.Get("mode", "Dungeon") = "NewDungeons" && !challengeOn
 CamFineTol() => cfg.Has("camQuick") && cfg["camQuick"] ? 2 : cfg.Has("camFineTol") ? ClampInt(cfg["camFineTol"], 0, 30, 5) : 5
 global camFineSign := 1
 global camFineBusy := false
@@ -6668,8 +6669,13 @@ PlacementPoints() {
         for p in NightmareUnitPathPoints()
             pts.Push(p)
     if cfg["useSpots"] && cfg["spots"].Has(PlaceKey(curMap))
-        for p in cfg["spots"][PlaceKey(curMap)]
-            pts.Push(p)
+        for p in cfg["spots"][PlaceKey(curMap)] {
+            if !SpotIsBox(p)
+                pts.Push(p)
+            else
+                for q in SpotBoxPoints(p)
+                    pts.Push(q)
+        }
     for p in PatternPoints(cfg["pattern"])
         pts.Push(p)
     extra := []

@@ -160,6 +160,71 @@ SpotSet(name, i, x, y) {
     SendSpots(name)
 }
 
+SpotIsBox(p) => p.HasOwnProp("x2")
+
+SpotsText(list) {
+    out := ""
+    for p in list
+        out .= (A_Index > 1 ? "|" : "") p.x "," p.y (SpotIsBox(p) ? "," p.x2 "," p.y2 : "")
+    return out
+}
+
+SpotsParse(text) {
+    list := []
+    for part in StrSplit(text, "|") {
+        f := StrSplit(part, ","), ok := f.Length = 2 || f.Length = 4
+        for v in f
+            ok := ok && IsInteger(v)
+        if !ok
+            continue
+        p := {x: Integer(f[1]), y: Integer(f[2])}
+        if f.Length = 4
+            p.x2 := Integer(f[3]), p.y2 := Integer(f[4])
+        list.Push(p)
+    }
+    return list
+}
+
+SpotBoxLine(from, to) {
+    out := [], n := Max(1, (to - from - 10) // 30 + 1), at := (from + to - (n - 1) * 30) / 2
+    loop n
+        out.Push(Round(at + (A_Index - 1) * 30))
+    return out
+}
+
+SpotBoxPoints(b) {
+    pts := []
+    for y in SpotBoxLine(b.y, b.y2)
+        for x in SpotBoxLine(b.x, b.x2)
+            if !NoPlace(x, y)
+                pts.Push({x: x, y: y})
+    SortByDistance(pts, (b.x + b.x2) / 2, (b.y + b.y2) / 2)
+    return pts
+}
+
+SpotBox(name, i, x, y, x2, y2) {
+    if name = "" || name = "Unknown"
+        return
+    for v in [i, x, y, x2, y2]
+        if !IsInteger(v)
+            return
+    list := SpotsOf(name)
+    if i < 0 || i > list.Length
+        return
+    b := {x: ClampInt(Min(x, x2), 0, 779, 0), y: ClampInt(Min(y, y2), 0, 578, 0)}
+    b.x2 := ClampInt(Max(x, x2), b.x + 20, 799, 799), b.y2 := ClampInt(Max(y, y2), b.y + 20, 598, 598)
+    if !SpotBoxPoints(b).Length
+        Notify("That box is on a button or the unit bar, pick another place", "bad")
+    else {
+        if i
+            list[i] := b
+        else
+            list.Push(b)
+        SaveSoon()
+    }
+    SendSpots(name)
+}
+
 RecordPlacement(name) {
     global manualRun, cancelManual
     if running || manualRun

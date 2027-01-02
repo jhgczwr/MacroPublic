@@ -1524,11 +1524,19 @@ NdRead(c) {
         c.what := "Dim"
     if c.name = "Hidden Room" {
         NdHaveAdd("Curse of the Lost")
-        if c.HasOwnProp("lotus") || NdBanned()
-            c.name := "Lotus Garden", c.lotus := true
+        if c.HasOwnProp("lotus")
+            c.name := "Lotus Garden"
+        else if NdBanned() {
+            if c.what = "Unlock" || c.what = "Dim" || c.HasOwnProp("locks") && c.locks
+                c.name := "Lotus Garden", c.lotus := true
+            else
+                c.name := "Forge"
+        }
         else if c.what = "Unlock" && c.HasOwnProp("locks") && c.locks = 2
             c.name := "Vault", c.guess := true
     }
+    if c.name = "Forge" && c.what = ""
+        c.what := "Dim"
     if c.what = "Dim" && NdTicked()
         c.what := ""
     c.item := c.name = "Treasure Room" ? NdItemAt(, , , , 18, [1, 1.1]) : 0
@@ -1927,7 +1935,7 @@ NdItems(what) {
 
 NdItemSig(p) => NdSig(p.x - 12, p.y - 11, p.x + 12, p.y + 6, 2)
 
-NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room", "Hidden Room", "Lotus Garden", "Floor Boss"], c.name)
+NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room", "Hidden Room", "Lotus Garden", "Floor Boss", "Forge"], c.name)
 
 NdItemAsk(c) => cfg.Get("ndOnlyWanted", 0) && c.name = "Treasure Room" && !IsObject(c.item) && c.what != "" && c.what != "Dim" && NdItems(c.what).Length > 0
 
@@ -2139,7 +2147,7 @@ NdLooks() {
     return list
 }
 
-NdTreasureLook(cx, cy, size) {
+NdTreasureLook(cx, cy, size, star := false, &first := 999) {
     mine := []
     try {
         scr := NdPixels(&ox, &oy)
@@ -2162,14 +2170,15 @@ NdTreasureLook(cx, cy, size) {
     for one in NdLooks() {
         sum := 0
         for i, want in one.v
-            sum += Abs(want - mine[i])
-        sum /= 192
+            if !star || Mod((i - 1) // 3, 8) > 2 || (i - 1) // 24 > 2
+                sum += Abs(want - mine[i])
+        sum /= star ? 165 : 192
         if sum < first
             second := first, first := sum, best := one.id
         else if sum < second
             second := sum
     }
-    if !best || first > 18 || second < first * 1.3
+    if !best || first > (star ? 14 : 18) || second < first * 1.3
         return 0
     if best = "hidden_treasure"
         return {id: best, name: "Hidden Treasure"}
@@ -2367,7 +2376,7 @@ NdEnter(room, bx, by) {
         NdSecret()
         return
     }
-    if room.name = "Hidden Room" || room.name = "Lotus Garden" {
+    if room.name = "Hidden Room" || room.name = "Lotus Garden" || room.name = "Forge" {
         NdHidden()
         return
     }
@@ -3020,8 +3029,32 @@ NdPicks() {
 NdVaultUp() => ColorShare(360, 437, 440, 443, NdRed) >= 0.7 && ColorShare(300, 437, 336, 443, NdYellow) < 0.3 && ColorShare(464, 437, 500, 443, NdRed) < 0.3
     && !NdShrineUp() && NdPicks().Length >= 2
 
-NdVaultRead(y, room) {
-    if name := room > 74 ? NdTreasureLook(273.5, y, 55) : NdTreasureLook(259, y, 40)
+NdForgeUp() {
+    n := 0
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop 520 {
+            NdRgb(scr, ox + 240 + Mod(A_Index - 1, 26), oy + 194 + (A_Index - 1) // 26, &r, &g, &b)
+            n += Max(r, g, b) >= 115 && b >= r + 6 && Max(r, g, b) - Min(r, g, b) <= 70
+        }
+    }
+    return n >= 70 && NdVaultUp()
+}
+
+NdForgeLook(cx, cy, size) {
+    best := 0, least := 999
+    for dx in [0, -0.5, 0.5, -1, 1]
+        for dy in [0, -1, 1] {
+            t := NdTreasureLook(cx + dx, cy + dy, size, true, &far)
+            if t && far < least
+                best := t, least := far
+        }
+    return best
+}
+
+NdVaultRead(y, room, star := false) {
+    cx := room > 74 ? 273.5 : 259, size := room > 74 ? 55 : 40
+    if name := star ? NdForgeLook(cx, y, size) : NdTreasureLook(cx, y, size)
         return name
     top := Round(y - room / 2) + 6, high := Round(room) - 12, name := 0
     for tf in [{scale: 3, grayscale: true}, {scale: 3, grayscale: true, invertcolors: true}, {scale: 4}, {scale: 2}] {
@@ -3047,11 +3080,14 @@ NdVault() {
     spots := NdPicks()
     if !NdVaultUp()
         return
-    NdScreen("vault")
-    order := StrSplit(NdVaultText(cfg.Get("ndVault", "")), ","), best := 0, bestRank := 0, list := "", new := false, hid := false, pool := []
+    forge := NdForgeUp()
+    if forge
+        Step("NewDungeons: upgrading a treasure")
+    NdScreen(forge ? "forge" : "vault")
+    order := StrSplit(forge ? NdShopText(cfg.Get("ndShop", "")) : NdVaultText(cfg.Get("ndVault", "")), ","), best := 0, bestRank := 0, list := "", new := false, hid := false, pool := []
     room := (spots[spots.Length] - spots[1]) / (spots.Length - 1)
     for y in spots {
-        t := NdVaultRead(y, room), list .= (list = "" ? "" : ", ") (t ? t.name : "one it doesn't know"), new := new || !t
+        t := NdVaultRead(y, room, forge), list .= (list = "" ? "" : ", ") (t ? t.name : "one it doesn't know"), new := new || !t
         if t && t.id = "hidden_treasure" {
             hid := true, pool.Push({y: y, name: t.name})
             continue
@@ -3068,7 +3104,7 @@ NdVault() {
         if !best || rank < bestRank
             best := {y: y, name: t.name}, bestRank := rank
     }
-    AddLog("NewDungeons: treasures to pick from: " list)
+    AddLog("NewDungeons: " (forge ? "Forge, treasures to upgrade: " : "treasures to pick from: ") list)
     if new
         NdShot("vault_new")
     if new && !cfg.Get("ndVaultAny", 0) && !IndexOf(NdHaveList(), "Curse of Blindness") {
@@ -3077,8 +3113,8 @@ NdVault() {
     }
     if new || hid
         best := pool[Random(1, pool.Length)]
-    AddLog("NewDungeons: picking " best.name (new || hid ? " at random" : ""))
-    NdAfter(NdVaultUp, () => Clk(524, best.y), "pick|choose|take|treasure", "vault", "the treasure window didn't close after picking")
+    AddLog("NewDungeons: " (forge ? "upgrading " : "picking ") best.name (new || hid ? " at random" : forge ? " (your Shop list)" : ""))
+    NdAfter(NdVaultUp, () => Clk(524, best.y), "pick|choose|take|treasure|upgrade|forge", "vault", "the treasure window didn't close after picking")
 }
 
 NdDealAsk(words, unread := false, never := "\bend\b|dungeon") {

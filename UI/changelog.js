@@ -1,5 +1,14 @@
 window.CHANGELOG = [
   {
+    v: "1.2.5",
+    date: "2027-01-01",
+    items: [
+      "NewDungeons: the Forge upgrades by your Shop list. It picks the highest one it's offered",
+      "NewDungeons: a hidden Forge isn't mistaken for the Lotus Garden any more",
+      "NewDungeons: knows the Forge is closed until you beat the Vault next to it",
+    ],
+  },
+  {
     v: "1.2.4",
     date: "2027-01-01",
     items: [

@@ -2696,7 +2696,7 @@ ParseReward(txt) {
     return ""
 }
 
-ChestItems() => ["Star Remnant (Limited)", "Perfect Stat Cube", "Trait Crystal", "Cursed Token", "Stat Cube", "Gems"]
+ChestItems() => ["Star Remnant (Limited)", "Perfect Stat Cube", "Trait Crystal", "Cursed Token", "Stat Cube", "Gems", "Lotus Token"]
 
 RewardName(raw) {
     known := ChestItems()

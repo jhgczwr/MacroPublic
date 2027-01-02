@@ -1,5 +1,19 @@
 window.CHANGELOG = [
   {
+    v: "1.2.4",
+    date: "2027-01-01",
+    items: [
+      "NewDungeons: added Team Element in ModeConfig > Conditionals. Set the element of your 6 slots, or press Auto detect, and it skips the slots whose element is banned in the room",
+      "NewDungeons: after End Dungeon it knows the Choose a Run screen. Pick Keep Old, Use New or Stop in ModeConfig",
+      "New curse: Curse of Blindness. Treasures can't be read while you have it, so it picks one at random instead of stopping",
+      "NewDungeons: with Curse of Blindness, the Shop can buy Hidden Treasures after the Room Keys. Turn it off in ModeConfig > Shop",
+      "NewDungeons: finds curses it missed, like from a Secret Room, by their icons and adds them to My curses",
+      "NewDungeons: My curses is also emptied when it enters a new dungeon",
+      "NewDungeons: knows more icons of curses and treasures, and Haunted Mansion by its minimap",
+      "Chests: counts Lotus Tokens",
+    ],
+  },
+  {
     v: "1.2.3",
     date: "2027-01-01",
     items: [

@@ -91,7 +91,7 @@ NdItemOff(id) => InStr("," cfg.Get("ndItemsOff", "") ",", "," id ",") ? true : f
 NdUseless(id) => id = "great_tomb_ring" && cfg.Get("ndCurseUnits", 0) && IndexOf(NdHaveList(), "Curse of the Summoner") ? true : false
 NdNotWanted(c) => c.name = "Treasure Room" && c.HasOwnProp("item") && IsObject(c.item) && (NdUseless(c.item.id) || cfg.Get("ndOnlyWanted", 0) && NdItemOff(c.item.id))
 
-NdUnsure(c) => cfg.Get("ndOnlyWanted", 0) && (c.name = "Hidden Room" || c.name = "Treasure Room" && (!c.HasOwnProp("item") || !IsObject(c.item) || c.item.id = "unknown"))
+NdUnsure(c) => cfg.Get("ndOnlyWanted", 0) && (c.name = "Hidden Room" || c.name = "Treasure Room" && (!c.HasOwnProp("item") || !IsObject(c.item) || c.item.id = "unknown" || c.item.id = "hidden_treasure"))
 
 NdKeyMin() => ClampInt(cfg.Get("ndKeyMin", 1), 1, 20, 1)
 NdKeyRoomsText(v) {
@@ -267,6 +267,252 @@ NdWordAt(shape, w, x0, y0, up, down) {
     return false
 }
 NdVaultTitle() => NdWordAt("###....##...........................###.........##...###....##............................##.........##...##.....##............................##.........##...##.....##....######...##.....##......##......##########.....##.........##..##.....##......##.........##.....##..##..........##..##.....##......##.........##.....######.....#######..##.....##......##.........##......####....##.....##..##.....##......##.........##......####......#....##...#.....##......##.........##.......#........#######...########...########......##...", 53, 535, 206, 12, 16)
+global ndBanList := [], ndBanMiss := false
+NdBanSlash(r, g, b) => r >= 170 && g <= 110 && b >= 40 && b <= 125 && r - Max(g, b) >= 75
+
+NdBans() {
+    global ndBanMiss := false
+    out := [], px := Map(), red := Map(), gold := Map(), spots := []
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop 92 {
+            x := 548 + A_Index
+            loop 92 {
+                y := 274 + A_Index
+                NdRgb(scr, ox + x, oy + y, &r, &g, &b)
+                px[x * 1000 + y] := [r, g, b]
+                if NdBanSlash(r, g, b)
+                    red[x * 1000 + y] := 1
+            }
+        }
+        for at in red {
+            x := at // 1000, y := Mod(at, 1000), k := 0, side := 0
+            if x < 552 || x > 625 || y < 286 || y > 349
+                continue
+            while k < 18 && (red.Has(at + k * 1001) || red.Has(at + k * 1001 - 1) || red.Has(at + k * 1001 + 1))
+                side += red.Has(at + k * 1001 + 5000) || red.Has(at + k * 1001 - 5000), k++
+            if k < 10 || side > 2
+                continue
+            cx := x + k // 2, cy := y + k // 2
+            if !gold.Has(cy)
+                gold[cy] := NdBanWord(scr, ox, oy, cy)
+            if !gold[cy]
+                continue
+            for one in spots
+                if Abs(one.x - cx) <= 7 {
+                    if k > one.k
+                        one.x := cx, one.y := cy, one.k := k
+                    continue 2
+                }
+            spots.Push({x: cx, y: cy, k: k})
+        }
+    }
+    for one in spots
+        if (name := NdBanElement(px, red, one.x, one.y)) = ""
+            ndBanMiss := true
+        else if !IndexOf(out, name)
+            out.Push(name)
+    return out
+}
+
+NdBanWord(scr, ox, oy, cy) {
+    word := 0, past := 0
+    loop 61 {
+        x := 497 + A_Index
+        loop 13 {
+            NdRgb(scr, ox + x, oy + cy - 7 + A_Index, &r, &g, &b)
+            if NdBanGold(r, g, b)
+                word += x < 546, past += x > 548
+        }
+    }
+    return word >= 40 && past < 4
+}
+
+NdBanElement(px, red, cx, cy) {
+    n := 0, dim := 0, rs := 0, gs := 0, bs := 0
+    loop 289 {
+        x := cx - 8 + Mod(A_Index - 1, 17), y := cy - 8 + (A_Index - 1) // 17
+        if !px.Has(x * 1000 + y)
+            continue
+        c := px[x * 1000 + y], near := false
+        dim += Abs(x - cx - y + cy) > 2 && (x - cx) ** 2 + (y - cy) ** 2 <= 72 && c[3] >= 48 && c[3] < 150 && c[3] - c[2] >= 14 && c[3] >= c[1] + 8 && Abs(c[1] - c[2]) <= 22
+        if Max(c*) < 105 || Max(c*) - Min(c*) < 35
+            continue
+        loop 9
+            near := near || red.Has((x + Mod(A_Index - 1, 3) - 1) * 1000 + y + (A_Index - 1) // 3 - 1)
+        if !near
+            n++, rs += c[1], gs += c[2], bs += c[3]
+    }
+    if n < 25 && dim >= 25
+        return "Dark"
+    return n < 8 ? "" : NdElementOf(rs / n, gs / n, bs / n)
+}
+
+NdElementOf(r, g, b) {
+    hi := Max(r, g, b), lo := Min(r, g, b), d := hi - lo
+    if d <= 0
+        return ""
+    h := hi = r ? 60 * (g - b) / d : hi = g ? 120 + 60 * (b - r) / d : 240 + 60 * (r - g) / d
+    h := h < 0 ? h + 360 : h
+    if h >= 300 && h < 345
+        return "Rose"
+    if h < 45 || h >= 345
+        return "Fire"
+    if h < 75
+        return "Light"
+    if h < 165
+        return "Air"
+    if h < 228
+        return h < 198 || d / hi < 0.7 ? "Storm" : "Aqua"
+    return "Dark"
+}
+
+NdElemText(v) {
+    out := "", part := StrSplit(v, ",")
+    loop 6
+        out .= (A_Index = 1 ? "" : ",") (part.Has(A_Index) && IndexOf(ELEMENTS, Trim(part[A_Index])) ? Trim(part[A_Index]) : "")
+    return out
+}
+
+NdElemIcons() {
+    static list := 0
+    if IsObject(list)
+        return list
+    list := []
+    try loop read A_ScriptDir "\Lib\newdungeon_elemicons.txt" {
+        f := StrSplit(A_LoopReadLine, "|", " `r")
+        if f.Length < 3 || StrLen(f[2]) != 289 || StrLen(f[3]) != 289
+            continue
+        one := {name: f[1], on: [], off: []}
+        loop 289 {
+            if SubStr(f[2], A_Index, 1) = "1"
+                one.on.Push(A_Index)
+            if SubStr(f[3], A_Index, 1) = "1"
+                one.off.Push(A_Index)
+        }
+        list.Push(one)
+    }
+    return list
+}
+
+NdCardLook(px, w) {
+    out := []
+    loop 6 {
+        cx := 10 + (A_Index - 1) * 64, gold := 0, hue := []
+        loop 11 {
+            row := 17 + A_Index
+            loop 28 {
+                c := NumGet(px, (row * w + cx - 9 + A_Index) * 4, "UInt")
+                gold += (c >> 16 & 0xFF) > 190 && (c >> 8 & 0xFF) > 140 && (c & 0xFF) < 90
+            }
+        }
+        if gold < 12 {
+            out.Push("?")
+            continue
+        }
+        loop 289 {
+            c := NumGet(px, ((1 + (A_Index - 1) // 17) * w + cx + 2 + Mod(A_Index - 1, 17)) * 4, "UInt")
+            r := c >> 16 & 0xFF, g := c >> 8 & 0xFF, b := c & 0xFF, hi := Max(r, g, b)
+            hue.Push(hi >= 85 && hi - Min(r, g, b) >= 40 ? NdElementOf(r, g, b) : "")
+        }
+        best := "", most := 0.45
+        for one in NdElemIcons() {
+            hit := 0, miss := 0
+            for i in one.on
+                hit += hue[i] = one.name
+            for i in one.off
+                miss += hue[i] = one.name
+            like := hit / one.on.Length - miss / one.off.Length
+            if like >= most
+                most := like, best := one.name
+        }
+        out.Push(best)
+    }
+    return out
+}
+
+NdElemRead(looks := 20) {
+    votes := [], seen := [0, 0, 0, 0, 0, 0], cards := 0
+    loop 6
+        votes.Push(Map())
+    loop looks {
+        try {
+            WinGetClientPos &ox, &oy, , , RBX
+            for i, el in NdCardLook(ChestGrab(ox + 240, oy + 530, 350, 30), 350)
+                if el != "?" {
+                    seen[i]++
+                    if el != ""
+                        votes[i][el] := votes[i].Get(el, 0) + 1
+                }
+        }
+        Sleep 120
+    }
+    for n in seen
+        cards += n >= looks / 2
+    return {cards: cards, text: NdElemVote(votes, seen)}
+}
+
+NdElemVote(votes, seen) {
+    out := ""
+    for i, vote in votes {
+        best := "", most := Max(2, seen[i] * 0.25)
+        for el, n in vote
+            if n >= most
+                best := el, most := n + 0.5
+        out .= (i = 1 ? "" : ",") best
+    }
+    return out
+}
+
+NdElemDetect() {
+    static busy := false
+    if busy
+        return
+    if !WindowOk() {
+        Notify("Press F1 first, so Roblox is in the macro's window", "bad")
+        return
+    }
+    busy := true
+    try got := NdElemRead()
+    finally
+        busy := false
+    if !got.cards {
+        Notify("Couldn't see your unit bar. Close any window that covers it, then try again", "bad")
+        return
+    }
+    cfg["ndSlotElems"] := NdElemText(got.text), list := ""
+    for i, el in StrSplit(cfg["ndSlotElems"], ",")
+        list .= (list = "" ? "" : ", ") i " " (el = "" ? "none" : el)
+    SaveConfig()
+    UI("ndElems", cfg["ndSlotElems"])
+    AddLog("NewDungeons: Team Element found on your unit cards: " list)
+    Notify("Found: " list, "ok")
+}
+
+NdSlotBan(slot) {
+    if !ndBanList.Length || !IsInteger(slot) || slot < 1 || slot > 6
+        return ""
+    el := StrSplit(NdElemText(cfg.Get("ndSlotElems", "")), ",")[slot]
+    return el != "" && IndexOf(ndBanList, el) ? el " is banned here" : ""
+}
+
+NdReadBans() {
+    global ndBanList := NdBans()
+    if ndBanMiss || IndexOf(ndBanList, "Fire") || IndexOf(ndBanList, "Storm") || IndexOf(ndBanList, "Dark")
+        NdScreen("banned")
+    if ndBanMiss
+        AddLog("NewDungeons: couldn't read one of the banned elements")
+    if !ndBanList.Length
+        return
+    list := "", skip := ""
+    for el in ndBanList
+        list .= (list = "" ? "" : ", ") el
+    loop 6
+        if NdSlotBan(A_Index) != ""
+            skip .= (skip = "" ? "" : ", ") A_Index
+    AddLog("NewDungeons: banned here: " list (skip = "" ? "" : ". Skipping slot " skip))
+}
+
 NdBanned() {
     if NdWordAt("####....##..#...#.#...#.#####.####.....#...#..#.#..#...#.#...#.#.....#..#....##...#.#...#.###.#.###.#.#.....#...#....##..#.#...#.#####.#####.####..#...#....#...#.#####.#..##.#..##.#.....#..#....#####..#...#.#...#.#...#.#####.####.....", 39, 499, 329, 40, 12)
         return true
@@ -426,6 +672,7 @@ NdNewUp() {
     return top >= 35 && low >= 35
 }
 NdEndUp() => NdMidGreen() && ColorShare(476, 426, 564, 432, NdYellow) >= 0.6 && ColorShare(244, 426, 332, 432, NdRed) < 0.2
+NdRunUp() => ColorShare(224, 426, 328, 432, NdCyan) >= 0.8 && ColorShare(472, 426, 576, 432, NdGreen) >= 0.8 && ColorShare(348, 426, 452, 432, NdGreen) < 0.2
 NdTitleGold(r, g, b) => r >= 200 && g >= 150 && b <= 130
 NdLastRow() {
     lines := 0
@@ -482,7 +729,7 @@ NdTick() {
         NdOpenChests()
         return
     }
-    if NdEndUp() {
+    if NdEndUp() || NdRunUp() {
         ndLostAt := 0
         NdFinish()
         return
@@ -667,6 +914,10 @@ NdMenu() {
         Clk(400, 440)
         if WaitFor(() => (Stale(), NdMapUp()), 6000, 250) {
             AddLog("NewDungeons: the dungeon map is open")
+            Wait(500)
+            Stale()
+            if NdMapUp() && !NdBagCursed()
+                NdHaveClear("it's a new dungeon")
             return
         }
         if !NdMenuUp()
@@ -1492,6 +1743,7 @@ NdMap() {
         }
         if pick.what = "" || pick.what = "Dim" || pick.what = "Unlock" || pick.what = "Reveal"
             continue
+        NdReadBans()
         if pick.what = "Enter" {
             NdEnter(pick, pick.bx, pick.by)
             return
@@ -1675,7 +1927,7 @@ NdItems(what) {
 
 NdItemSig(p) => NdSig(p.x - 12, p.y - 11, p.x + 12, p.y + 6, 2)
 
-NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room", "Hidden Room"], c.name)
+NdRewardsKnown(c) => c.name = "Vault" && (c.what = "Dim" || c.what = "Unlock") || IndexOf(["Shrine", "Secret Room", "Normal Chest Room", "Key Room", "Coin Room", "Hidden Room", "Lotus Garden", "Floor Boss"], c.name)
 
 NdItemAsk(c) => cfg.Get("ndOnlyWanted", 0) && c.name = "Treasure Room" && !IsObject(c.item) && c.what != "" && c.what != "Dim" && NdItems(c.what).Length > 0
 
@@ -1724,7 +1976,7 @@ NdTreasureCheck(c) {
 NdNewItem(c) {
     if NdItemAsk(c)
         return true
-    if NdShotsOn() && !IsObject(c.item) && !NdRewardsKnown(c)
+    if NdShotsOn() && !IsObject(c.item) && !NdRewardsKnown(c) && !(c.name = "Vault" && IndexOf(NdHaveList(), "Curse of Blindness"))
         for p in NdItems(c.what)
             if NdIsNew("item", NdItemSig(p), 0.2, false)
                 return true
@@ -1919,6 +2171,8 @@ NdTreasureLook(cx, cy, size) {
     }
     if !best || first > 18 || second < first * 1.3
         return 0
+    if best = "hidden_treasure"
+        return {id: best, name: "Hidden Treasure"}
     for t in ND_TREASURES()
         if t[1] = best
             return {id: t[1], name: t[2]}
@@ -1926,6 +2180,8 @@ NdTreasureLook(cx, cy, size) {
 }
 
 NdShopRank(id) {
+    if id = "hidden_treasure"
+        return cfg.Get("ndShopHidden", 1) ? 900 : 0
     if NdUseless(id)
         return 0
     for i, part in StrSplit(NdShopText(cfg.Get("ndShop", "")), ",")
@@ -2049,7 +2305,7 @@ NdShop() {
             if row.id = "" && NdShotsOn() && NdIsNew("shopitem", NdSig(370, row.y - 10, 398, row.y + 9, 2), 0.2)
                 NdShot("shop")
             rank := NdShopRank(row.id)
-            if !row.can || !rank || tried.Has(row.y) || bought.Get(row.id, 0) >= (row.id = "room_key" ? 5 : 1)
+            if !row.can || !rank || tried.Has(row.y) || bought.Get(row.id, 0) >= (row.id = "room_key" || row.id = "hidden_treasure" ? 5 : 1)
                 continue
             if !best || rank < bestRank || rank = bestRank && NdShopCheaper(row, best)
                 best := row, bestRank := rank
@@ -2062,7 +2318,7 @@ NdShop() {
         Clk(600, best.y)
         RbxMove(250, 400)
         if NdShopPaid(coins)
-            bought[best.id] := bought.Get(best.id, 0) + 1, AddLog("NewDungeons: bought " best.name (best.HasOwnProp("price") && best.price ? " for " best.price : ""))
+            bought[best.id] := bought.Get(best.id, 0) + 1, (best.id = "hidden_treasure" ? tried[best.y] := true : 0), AddLog("NewDungeons: bought " best.name (best.HasOwnProp("price") && best.price ? " for " best.price : ""))
         else
             tried[best.y] := true, AddLog("NewDungeons: couldn't buy " best.name)
         Wait(700)
@@ -2436,12 +2692,27 @@ NdHaveAdd(name) {
     AddLog("NewDungeons: you got " name ", added to My curses")
     return true
 }
-NdHaveClear() {
+NdBagCursed() {
+    hits := 0
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop 58 {
+            y := 351 + A_Index
+            loop 40 {
+                NdRgb(scr, ox + 159 + A_Index, oy + y, &r, &g, &b)
+                hits += r >= 150 && g <= 80 && b <= 90 || b >= 150 && r >= 90 && g <= 90
+            }
+        }
+    }
+    return hits >= 6
+}
+
+NdHaveClear(why := "the dungeon ended") {
     global ndMark := "", ndTook := ""
     if !NdHaveList().Length
         return
     NdHaveSet("")
-    AddLog("NewDungeons: the dungeon ended, My curses is empty again")
+    AddLog("NewDungeons: " why ", My curses is empty again")
 }
 
 NdGotCurse() {
@@ -2456,6 +2727,86 @@ NdGotCurse() {
     return ""
 }
 
+NdCurseIcons() {
+    static list := 0
+    if IsObject(list)
+        return list
+    list := []
+    try loop read A_ScriptDir "\Lib\newdungeon_curseicons.txt" {
+        f := StrSplit(A_LoopReadLine, "|", " `r")
+        if f.Length < 4 || StrLen(f[4]) != 288
+            continue
+        v := []
+        loop 144
+            v.Push(Integer("0x" SubStr(f[4], A_Index * 2 - 1, 2)))
+        list.Push({name: f[1], red: f[2] = "R", wide: Number(f[3]), v: NdEven(v)})
+    }
+    return list
+}
+NdEven(v) {
+    sum := 0, all := 0, out := []
+    for n in v
+        sum += n
+    sum /= v.Length
+    for n in v
+        out.Push(n - sum), all += (n - sum) ** 2
+    all := Sqrt(all) + 0.000001
+    for i, n in out
+        out[i] := n / all
+    return out
+}
+NdCurseIconAt(cx, cy, half, least, lead) {
+    px := [], x0 := 99, x1 := -1, y0 := 99, y1 := -1, hits := 0, rs := 0, bs := 0, side := half * 2
+    try {
+        scr := NdPixels(&ox, &oy)
+        loop side {
+            y := A_Index - 1
+            loop side {
+                x := A_Index - 1
+                NdRgb(scr, ox + cx - half + x, oy + cy - half + y, &r, &g, &b)
+                top := Max(r, g, b), px.Push(top)
+                if top >= 140 && top - Min(r, g, b) >= 90
+                    hits++, rs += r, bs += b, x0 := Min(x0, x), x1 := Max(x1, x), y0 := Min(y0, y), y1 := Max(y1, y)
+            }
+        }
+    }
+    if hits < 8 || px.Length != side * side
+        return ""
+    w := x1 - x0 + 1, h := y1 - y0 + 1, red := bs <= rs * 0.9, v := []
+    loop 144 {
+        gx := Mod(A_Index - 1, 12), gy := (A_Index - 1) // 12, sum := 0
+        loop 9
+            sum += px[(y0 + Floor((gy + ((A_Index - 1) // 3 + 0.5) / 3) / 12 * h)) * side + x0 + Floor((gx + (Mod(A_Index - 1, 3) + 0.5) / 3) / 12 * w) + 1]
+        v.Push(sum / 9)
+    }
+    v := NdEven(v), best := "", first := -9, second := -9
+    for one in NdCurseIcons() {
+        if one.red != red
+            continue
+        like := -Abs(Ln(w / h / one.wide)) * 0.5
+        for i, n in one.v
+            like += n * v[i]
+        if like > first
+            second := first, first := like, best := one.name
+        else if like > second
+            second := like
+    }
+    return first >= least && first - second >= lead ? best : ""
+}
+NdCurseFill(n) {
+    loop n < 0 ? 3 : Min(n, 3) {
+        if n >= 0 && NdHaveList().Length >= n
+            return
+        NdHaveAdd(NdCurseIconAt(3 + A_Index * 32, 444, 15, 0.65, 0.15))
+    }
+    loop Max(n, 0) {
+        if NdHaveList().Length >= n
+            return
+        row := (A_Index - 1) // 2, alone := A_Index = n && Mod(n, 2)
+        NdHaveAdd(NdCurseIconAt(alone ? 178 : Mod(A_Index, 2) ? 170 : 187, 352 + Round(row * 15.5), 8, 0.5, 0.2))
+    }
+}
+
 NdCurseSync() {
     global ndMark, ndTook, ndBlind := false
     static told := ""
@@ -2466,7 +2817,10 @@ NdCurseSync() {
     if was != "" && was != mark && NdCurseNum(mark) != 0
         NdHaveAdd(ndTook)
     ndTook := ""
-    n := NdCurseNum(mark), have := NdHaveList().Length
+    n := NdCurseNum(mark)
+    if n > NdHaveList().Length || n < 0 && was != "" && was != mark
+        NdCurseFill(n)
+    have := NdHaveList().Length
     if n >= 0 && n != have && told != n "/" have
         told := n "/" have, AddLog("NewDungeons: the game shows " n " curse" (n = 1 ? "" : "s") ", My curses has " have ". You can fix it in ModeConfig > Conditionals")
 }
@@ -2487,7 +2841,7 @@ NdSlotSkip(slot) {
     for c in ND_CONDS()
         if cfg.Get(c[2], 0) && InStr(cfg.Get(c[3], ""), slot) && IndexOf(NdHaveList(), c[1])
             return c[1]
-    return ""
+    return NdSlotBan(slot)
 }
 
 NdStepSkip(st) {
@@ -2694,10 +3048,14 @@ NdVault() {
     if !NdVaultUp()
         return
     NdScreen("vault")
-    order := StrSplit(NdVaultText(cfg.Get("ndVault", "")), ","), best := 0, bestRank := 0, list := "", new := false, pool := []
+    order := StrSplit(NdVaultText(cfg.Get("ndVault", "")), ","), best := 0, bestRank := 0, list := "", new := false, hid := false, pool := []
     room := (spots[spots.Length] - spots[1]) / (spots.Length - 1)
     for y in spots {
         t := NdVaultRead(y, room), list .= (list = "" ? "" : ", ") (t ? t.name : "one it doesn't know"), new := new || !t
+        if t && t.id = "hidden_treasure" {
+            hid := true, pool.Push({y: y, name: t.name})
+            continue
+        }
         if !t {
             pool.Push({y: y, name: "one it doesn't know"})
             continue
@@ -2713,13 +3071,13 @@ NdVault() {
     AddLog("NewDungeons: treasures to pick from: " list)
     if new
         NdShot("vault_new")
-    if new && !cfg.Get("ndVaultAny", 0) {
+    if new && !cfg.Get("ndVaultAny", 0) && !IndexOf(NdHaveList(), "Curse of Blindness") {
         NdStop("vault", "it doesn't recognise every treasure to pick from (" list "). Pick one yourself, then press Start")
         return
     }
-    if new
+    if new || hid
         best := pool[Random(1, pool.Length)]
-    AddLog("NewDungeons: picking " best.name (new ? " at random" : ""))
+    AddLog("NewDungeons: picking " best.name (new || hid ? " at random" : ""))
     NdAfter(NdVaultUp, () => Clk(524, best.y), "pick|choose|take|treasure", "vault", "the treasure window didn't close after picking")
 }
 
@@ -2908,11 +3266,16 @@ NdFinish() {
     Step("NewDungeons: End Dungeon")
     Wait(700)
     Stale()
-    if !NdEndUp()
+    if !NdEndUp() && !NdRunUp()
         return
     clicks := 0, seen := 0, asked := 0, over := 0, ended := false
     loop 240 {
         Stale()
+        if NdRunUp() {
+            NdChooseRun()
+            clicks := Max(clicks, 1), over := 0
+            continue
+        }
         if NdAskUp(&by, NdRed) {
             NdScreen("end_dungeon")
             if ++asked > 3 || !NdDealAsk("end|finish|leave|sure|dungeon|depth|save", true, "chest")
@@ -2948,6 +3311,34 @@ NdFinish() {
     AddLog("NewDungeons: dungeon finished!")
     SendWebhook("Dungeon cleared", Summary(), 0x22C55E, [["Rewards this dungeon", LootText(dungeonLoot)], ["Since Start", LootText(chestLoot)]])
     dungeonLoot := Map()
+}
+
+NdChooseRun() {
+    pick := cfg.Get("ndRunPick", 0), x := pick = 1 ? 523 : 276, name := pick = 1 ? "Use New" : "Keep Old"
+    Step("NewDungeons: Choose a Run")
+    if pick = 2
+        NdStop("run", "Choose a Run: pick the run for the Depths yourself, then press Start")
+    AddLog("NewDungeons: Choose a Run, pressing " name)
+    loop 4 {
+        if !NdAskUp(&by, NdRed) {
+            Clk(x, 440)
+            RbxMove(565, 200)
+            WaitFor(() => (Stale(), NdAskUp(, NdRed) || !NdRunUp()), 3000, 150)
+        }
+        if !NdRunUp()
+            return
+        Wait(500)
+        Stale()
+        if NdAskUp(&by, NdRed) {
+            Clk(322, by)
+            RbxMove(565, 200)
+            if WaitFor(() => (Stale(), !NdRunUp()), 4000, 150) {
+                Wait(500)
+                return
+            }
+        }
+    }
+    NdStop("run", "Choose a Run: " name " didn't do anything")
 }
 
 NdNextFloor() {

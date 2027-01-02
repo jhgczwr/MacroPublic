@@ -842,6 +842,8 @@ function renderNdRooms() {
   sortable(el, (from, to) => { list.splice(to, 0, list.splice(from, 1)[0]); save(); });
 }
 function renderNdKeys() {
+  const runPick = (v) => { setVal("ndRunPick", v); seg($("#segNdRun"), ["Keep Old", "Use New", "Stop"], v, runPick); };
+  seg($("#segNdRun"), ["Keep Old", "Use New", "Stop"], Math.min(2, Math.max(0, +S.cfg.ndRunPick || 0)), runPick);
   stepper($("#ndKeyMin"), Math.min(20, Math.max(1, +S.cfg.ndKeyMin || 1)), 1, 20, (v) => setVal("ndKeyMin", v));
   const on = String(S.cfg.ndKeyRooms || "").split(",").filter(Boolean), el = $("#ndKeyRooms");
   el.innerHTML = Object.keys(ND_ROOMS).filter((n) => n !== "Floor Boss").map((n) => `<button class="chip ${on.includes(n) ? "on" : ""}" data-n="${esc(n)}" aria-pressed="${on.includes(n)}">${esc(n)}</button>`).join("");
@@ -902,6 +904,7 @@ const ND_ROOM_CURSES = [
   { name: "Curse of Armor", text: "Every enemy is Armored", img: "curse_armor" },
   { name: "Curse of Health", text: "1.8x Enemy Health, except Bosses", img: "curse_health" },
   { name: "Curse of Resolve", text: "Enemies can't be stunned, frozen or knocked back", img: "curse_resolve" },
+  { name: "Curse of Blindness", text: "You can't see what a treasure is until you own it", img: "curse_blindness" },
 ];
 function curseList(key, curses, id, verb) {
   const list = String(S.cfg[key] || "").split(",").map((x) => x.trim()).filter(Boolean), same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -951,8 +954,23 @@ function renderNdHave() {
     };
   });
 }
+const ND_ELEMENTS = ["Fire", "Aqua", "Storm", "Air", "Rose", "Dark", "Light"];
+let ndElemAt = 0;
+function renderNdElems() {
+  const el = $("#ndElemSlots"), pick = $("#ndElemPick"), have = String(S.cfg.ndSlotElems || "").split(",");
+  const list = [0, 1, 2, 3, 4, 5].map((i) => (ND_ELEMENTS.includes(have[i]) ? have[i] : ""));
+  const pic = (n) => `<img src="img/teamelements/${n.toLowerCase()}.png" alt="">`;
+  el.innerHTML = list.map((n, i) => `<button class="${ndElemAt === i + 1 ? "on" : ""}" data-i="${i + 1}" aria-pressed="${ndElemAt === i + 1}" aria-label="Slot ${i + 1}: ${n || "no element"}"><b>${i + 1}</b>${n ? pic(n) : "<i>–</i>"}<small>${n || "None"}</small></button>`).join("");
+  el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ndElemAt = ndElemAt === +b.dataset.i ? 0 : +b.dataset.i; renderNdElems(); };
+  const auto = $("#ndElemAuto");
+  auto.onclick = () => { auto.disabled = true; send("ndElemDetect"); setTimeout(() => { auto.disabled = false; }, 8000); };
+  pick.hidden = !ndElemAt;
+  pick.innerHTML = ndElemAt ? `<span>Slot ${ndElemAt}</span>` + ["", ...ND_ELEMENTS].map((n) => `<button class="${list[ndElemAt - 1] === n ? "on" : ""}" data-n="${n}" title="${n || "None"}" aria-label="${n || "None"}">${n ? pic(n) : "<i>–</i>"}</button>`).join("") : "";
+  pick.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; list[ndElemAt - 1] = b.dataset.n; ndElemAt = 0; setVal("ndSlotElems", list.join(",")); renderNdElems(); };
+}
 function renderNdCurses() {
   renderNdHave();
+  renderNdElems();
   curseList("ndCurseReject", ND_CURSES, "#ndCurse", "Reject");
   curseList("ndCurseAvoid", ND_ROOM_CURSES, "#ndAvoid", "Avoid");
 }
@@ -2362,6 +2380,7 @@ window.ui = {
   log(time, msg) { logLine(time, msg); },
   timers(list) { heroTimers = (list || []).map(([name, left, gap, n]) => ({ name, due: Date.now() + Math.max(0, +left || 0), gap: +gap || 0, n: +n || 0 })); renderHeroTimers(); },
   result(r) { komaResult(r); },
+  ndElems(text) { S.cfg.ndSlotElems = text; ndElemAt = 0; renderNdElems(); const b = $("#ndElemAuto"); if (b) b.disabled = false; },
   ndHave(text) { S.cfg.ndHave = text; renderNdHave(); },
   wide(px) { document.documentElement.classList.toggle("nd-wide", +px > 0); document.documentElement.style.setProperty("--wide", (+px || 0) + "px"); },
   strip(on) { document.documentElement.classList.toggle("strip", !!+on); },

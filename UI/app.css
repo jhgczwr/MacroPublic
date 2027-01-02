@@ -1446,6 +1446,19 @@ html.nd-wide #p-dungeon.nd-big #rewardList .treasure .txt { white-space: normal;
 .nd-cond + .nd-cond { margin-top: 6px; }
 .nd-always { flex: none; font-size: 12.5px; font-weight: 600; color: var(--mist); padding-right: 6px; }
 .nd-cond .toggle { flex: none; margin: 0; padding: 0; }
+.nd-elem-slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
+.nd-elem-slots button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 9px; color: var(--cloud); font: 600 12px var(--txt); }
+.nd-elem-slots button b { margin: 0; font-size: 12px; line-height: 14px; text-align: center; }
+.nd-elem-slots button small { color: var(--mist); font-weight: 500; font-size: 11px; }
+.nd-elem-slots img, .nd-elem-pick img { width: 30px; height: 30px; border-radius: 7px; display: block; }
+.nd-elem-slots i, .nd-elem-pick i { width: 30px; height: 30px; line-height: 30px; display: block; text-align: center; font-style: normal; color: var(--mist); }
+.nd-elem-slots button:hover, .nd-elem-slots button.on, .nd-elem-pick button:hover { border-color: var(--acc); }
+.nd-elem-slots button.on { box-shadow: 0 0 0 1px var(--acc); }
+.nd-elem-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.nd-elem-pick[hidden] { display: none; }
+.nd-elem-pick span { font: 600 12px var(--txt); color: var(--mist); margin-right: 2px; }
+.nd-elem-pick button { padding: 2px; border: 1px solid var(--line); border-radius: 9px; }
+.nd-elem-pick button.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .nd-slots { display: flex; gap: 4px; flex: none; }
 .nd-slots button { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); color: var(--mist); font: 600 12.5px var(--txt); }
 .nd-slots button:hover { color: var(--cloud); border-color: var(--acc); }

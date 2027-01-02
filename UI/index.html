@@ -384,6 +384,7 @@
         <h3>Shop</h3>
         <p class="sub">What it buys, first choice at the top. Drag to change the order. If it can't pay for one, it tries the next. It never buys the ones you switch off</p>
         <div class="row" style="margin-bottom:6px"><div class="lbl">Only enter with at least<small>With fewer coins it does the other rooms first, and the Shop last, before the Floor Boss. 0 = no limit</small></div><label class="fld"><input type="number" id="ndShopMin" min="0" max="99999" step="100" value="200" style="width:84px" aria-label="Coins needed to enter the Shop">coins</label></div>
+        <label class="toggle" data-key="ndShopHidden" data-tip="While you have Curse of Blindness, treasures in the Shop show as ?. Cheapest first, with the coins left after your Room Keys"><span>Buy Hidden Treasures<small>With Curse of Blindness: buys the ? treasures after the Room Keys</small></span><i class="switch"></i></label>
         <div class="list scroll" id="ndShop" style="max-height:345px"></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="2">
@@ -408,7 +409,7 @@
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="4">
         <div class="row"><h3 style="flex:1;margin:0">My curses</h3><button class="btn sm" id="ndHaveReset" data-tip="Empties the list"><svg class="i" data-icon="rotate-ccw"></svg>Reset</button></div>
-        <p class="sub" style="margin-top:4px">The curses you have in this dungeon. The macro highlights the ones it gets. Click one to add or remove it yourself. It's only emptied when the dungeon ends or you press Reset</p>
+        <p class="sub" style="margin-top:4px">The curses you have in this dungeon. The macro highlights the ones it gets. Click one to add or remove it yourself. It's emptied when the dungeon ends, when it enters a new dungeon, or when you press Reset</p>
         <div class="nd-have" id="ndHave"></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="4">
@@ -418,6 +419,12 @@
         <div class="item tall treasure nd-cond" id="ndCondIso"><img src="img/treasures/curse_isolation.png" alt=""><span class="txt">Curse of Isolation<small>Don't place my buffers. Click their slots</small></span><span class="nd-slots" data-slots="ndIsoSlots"></span><label class="toggle" data-key="ndIsoUnits" aria-label="Use this conditional" data-tip="On: every build order step of the highlighted slots is skipped while Curse of Isolation is in My curses"><i class="switch"></i></label></div>
         <div class="item tall treasure nd-cond" data-tip="While Curse of Solitude is in My curses, each slot is placed once. A build order like 1 3 3 3 becomes 1 3"><img src="img/treasures/curse_solitude.png" alt=""><span class="txt">Curse of Solitude<small>Places only 1 of each unit</small></span><b class="nd-always">Always on</b></div>
         <div class="item tall treasure nd-cond" data-tip="While Curse of Repulsion is in My curses, the macro leaves 3x as much space between units. If they don't all fit like that, it puts them closer together"><img src="img/treasures/curse_repulsion.png" alt=""><span class="txt">Curse of Repulsion<small>Units are 3x as big, so it places them further apart</small></span><b class="nd-always">Always on</b></div>
+      </div>
+      <div class="pane" data-cfg="NewDungeons" data-nd="4" id="ndElem">
+        <div class="row"><h3 style="flex:1;margin:0">Team Element</h3><button class="btn sm" id="ndElemAuto" data-tip="Reads the element icons on your 6 unit cards at the bottom of the game. Roblox has to be in the macro's window, with your units showing"><svg class="i" data-icon="crosshair"></svg>Auto detect</button></div>
+        <p class="sub" style="margin-top:4px">Skips the slots whose element is banned in the room, like in the Lotus Garden. Auto detect fills them in, or click a slot, then its element</p>
+        <div class="nd-elem-slots" id="ndElemSlots"></div>
+        <div class="nd-elem-pick" id="ndElemPick" hidden></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="3">
         <h3>Treasures</h3>
@@ -432,6 +439,10 @@
         <p class="sub">When it unlocks locked rooms. Rooms you switched off above only get a key if they're highlighted below</p>
         <div class="row" data-tip="It saves your keys until you have this many, then unlocks rooms while you have at least this many. 1: uses a key as soon as it has one. On the last floor, once no Vault is left, it uses up the keys before the Floor Boss"><div class="lbl">Use keys when I have at least<small>1 = right away. Last floor: uses up the rest</small></div><div class="stepper" id="ndKeyMin"></div></div>
         <div class="row" style="margin-top:6px;flex-wrap:wrap" data-tip="These rooms get a key even while it's saving them, and before other locked rooms"><div class="lbl" style="flex:0 0 100%">Always use a key on<small>Highlighted rooms get one no matter how many keys you have</small></div><div class="chips" id="ndKeyRooms"></div></div>
+      </div>
+      <div class="pane" data-cfg="NewDungeons" data-nd="0">
+        <h3>After End Dungeon</h3>
+        <div class="row" style="flex-wrap:wrap" data-tip="The Choose a Run screen asks which run to use in the Depths when you already have one. Stop: it stops there and sends a Discord message, so you can pick"><div class="lbl" style="flex:0 0 100%">Choose a Run<small>Keep Old keeps your saved run for the Depths. Use New replaces it with the run you just finished</small></div><div class="seg wide" id="segNdRun" style="flex:1"></div></div>
       </div>
       <div class="pane" data-cfg="NewDungeons" data-nd="0">
         <h3>Pictures of new things</h3>

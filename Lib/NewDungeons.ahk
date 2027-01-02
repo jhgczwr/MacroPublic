@@ -2,7 +2,7 @@
 
 global ND_VIEW := [154, 188, 484, 386]
 global ndIntro := true, ndBack := false, ndLostAt := 0, ndLosses := 0, ndKeys := "", ndCoins := "", ndShopped := false, ndShrined := false
-global ndMark := "", ndTook := "", ndBlind := false
+global ndMark := "", ndTook := "", ndBlind := false, ndGave := []
 
 NewDungeonsMode() => cfg.Has("mode") && cfg["mode"] = "NewDungeons"
 ND_ROOMS() => ["Normal Chest Room", "Battle Room", "Shrine", "Floor Boss", "Vault", "Key Room", "Treasure Room", "Coin Room", "Star Room", "Lotus Garden", "Secret Room", "Forge", "Cursed Room", "Shop"]
@@ -557,7 +557,7 @@ NdGreen(r, g, b) => g >= 170 && r <= 130 && b <= 80
 NdPurple(r, g, b) => b >= 180 && r >= 90 && r <= 200 && g <= 130
 
 NdMapUp() => ColorShare(300, 429, 388, 435, NdRed) >= 0.5 && ColorShare(412, 429, 500, 435, NdYellow) >= 0.5
-NdMenuUp() => ColorShare(240, 431, 320, 449, NdCyan) >= 0.3 && ColorShare(348, 429, 452, 453, NdGreen) >= 0.3
+NdMenuUp() => ColorShare(240, 431, 320, 449, NdCyan) >= 0.3 && ColorShare(348, 429, 452, 453, NdGreen) >= 0.1
     && ColorShare(480, 431, 560, 449, NdPurple) >= 0.3
 
 NdLeaveAsk(&by := 0) => NdShopUp() && NdAskUp(&by, NdRed)
@@ -792,8 +792,11 @@ NdTick() {
         ndLostAt := 0
         if NdOverUp() || NdNextUp() || NdRetryUp() || StageOver()
             NdEnd()
-        else
+        else {
+            if !stageActive
+                NdCurseHud()
             PlayStage()
+        }
         return
     }
     if !ndLostAt
@@ -815,9 +818,10 @@ NdTick() {
 NdNewDungeon() {
     Step("NewDungeons: New Dungeon")
     Wait(1200)
-    oks := 0, clicks := 0, last := 0, asked := 0
+    oks := 0, clicks := 0, last := 0, asked := 0, other := 0
     loop 400 {
         Stale()
+        other := NdMenuUp() && !NdNewUp() ? other + 1 : 0
         if CheckConnection()
             return
         if NdDepthsUp() {
@@ -847,7 +851,7 @@ NdNewDungeon() {
                 Clk(400, 440)
                 RbxMove(565, 200)
             }
-        } else if NdMenuUp() || NdMapUp()
+        } else if NdMapUp() || other >= (clicks ? 16 : 4)
             return
         else if Det("Lobby") {
             Wait(2000)
@@ -1357,6 +1361,31 @@ NdShopWait(rooms) {
     return wanted || other && !boss ? out : rooms
 }
 
+NdShopping(c) => c.name = "Cursed Room" && c.HasOwnProp("curse") && c.curse != "" && NdCurseIs(c.curse, "Curse of Shopping")
+NdShopLeft(rooms) {
+    for c in rooms
+        if c.name = "Shop" {
+            NdRank("Shop", &off)
+            return off ? 0 : c
+        }
+    return 0
+}
+NdChoose(rooms, boss) {
+    shop := NdShopLeft(rooms), held := false, left := []
+    for c in rooms
+        if shop && NdShopping(c)
+            held := true
+        else
+            left.Push(c)
+    pick := NdPick(NdKeyFirst(NdShopWait(left)), boss)
+    if !held
+        return pick
+    off := false
+    if pick
+        NdRank(pick.name, &off)
+    return !pick || off || pick.name = "Floor Boss" || NdNotWanted(pick) ? shop : pick
+}
+
 NdReadKeys() {
     global ndKeys
     Stale()
@@ -1700,14 +1729,14 @@ NdMap() {
             continue
         boss := NdBoss(known), list := ""
         for c in NdReach(known, done)
-            list .= (list = "" ? "" : ", ") NdName(c) (NdAvoided(c) ? " avoiding " (c.HasOwnProp("curse") && c.curse != "" ? c.curse : "an unknown curse") : "") (c.what = "Dim" ? " locked" : c.what != "Unlock" ? "" : NdMayUnlock(c) ? " locked, can use a key" : " locked, saving the key") (NdIsFree(c) ? " (free)" : "") (c.name = "Shop" && NdShopPoor() ? " waiting for " NdShopMin() " coins" : "")
+            list .= (list = "" ? "" : ", ") NdName(c) (NdAvoided(c) ? " avoiding " (c.HasOwnProp("curse") && c.curse != "" ? c.curse : "an unknown curse") : "") (c.what = "Dim" ? " locked" : c.what != "Unlock" ? "" : NdMayUnlock(c) ? " locked, can use a key" : " locked, saving the key") (NdIsFree(c) ? " (free)" : "") (c.name = "Shop" && NdShopPoor() ? " waiting for " NdShopMin() " coins" : "") (NdShopping(c) && NdShopLeft(rooms) ? " (Curse of Shopping, the Shop comes first)" : "")
         if list != told
             told := list, AddLog("NewDungeons: rooms: " (list = "" ? "none" : list))
         pick := 0
         if NdLastFloor() && pick := NdPick(NdSpendKeys(rooms, kept), boss)
             pick.lastWay := true, AddLog("NewDungeons: last floor and no Vault left, using the Room Keys: the " NdName(pick) (NdIsFree(pick) ? " (free)" : ""))
         if !pick
-            pick := NdPick(NdKeyFirst(NdShopWait(rooms)), boss)
+            pick := NdChoose(rooms, boss)
         if !pick && pick := NdPick(NdLastWay(kept), boss)
             pick.lastWay := true, AddLog("NewDungeons: only locked rooms are left, unlocking the " NdName(pick) (NdIsFree(pick) ? " (free)" : ""))
         if !pick {
@@ -1736,6 +1765,8 @@ NdMap() {
             NdStop("curse", "Cursed Room with " (pick.curse = "" ? "a curse it couldn't read" : "a curse it doesn't know: " pick.curse) ". Play it yourself, or add the curse to Curses to avoid, then press Start")
             return
         }
+        if NdShopping(pick) && !pick.HasOwnProp("lastWay") && NdShopLeft(rooms)
+            continue
         if pick.what = "Unlock" {
             if !NdMayUnlock(pick)
                 continue
@@ -2060,7 +2091,7 @@ NdReveal(v, known) {
     return true
 }
 
-ND_TREASURES() => [["inverted_spear", "Inverted Spear"], ["sacred_mirrorblade", "Sacred Mirrorblade"], ["archmages_hat", "Archmage's Hat"], ["three_sword_set", "Three-Sword Set"], ["flash_beads", "Flash Beads"], ["heavens_disc", "Heaven's Disc"], ["idol_mic", "Idol Mic"], ["warlords_wheel", "Warlord's Wheel"], ["philosophers_stone", "Philosopher's Stone"], ["zodiac_keys", "Zodiac Keys"], ["cursed_finger", "Cursed Finger"], ["shimmering_moon_fragment", "Shimmering Moon Fragment"], ["mist_katana", "Mist Katana"], ["bloodcurdling_katana", "Bloodcurdling Katana"], ["wisteria_stinger", "Wisteria Stinger"], ["engine_boots", "Engine Boots"], ["kanabo", "Kanabo"], ["grimoire", "Grimoire"], ["spirit_bow", "Spirit Bow"], ["great_tomb_ring", "Great Tomb Ring"], ["lucky_cat", "Lucky Cat"], ["operating_room", "Operating Room"], ["golden_fruit", "Golden Fruit"], ["mana_staff", "Mana Staff"], ["ice_lily", "Ice Lily"], ["wish_plush", "Wish Plush"], ["perfect_soul_orb", "Perfect Soul Orb"], ["stolen_page", "Stolen Page"], ["periapt_of_sacrifice", "Periapt of Sacrifice"], ["elf_staff", "Elf Staff"], ["power_scouter", "Power Scouter"], ["katana", "Katana"], ["burning_horn", "Burning Horn"], ["ice_war_fan", "Ice War Fan"], ["ninja_headband", "Ninja Headband"], ["freezing_rapier", "Freezing Rapier"], ["devil_chainsaw", "Devil Chainsaw"], ["yumi", "Yumi"], ["kunai", "Kunai"], ["haori", "Haori"], ["shuriken", "Shuriken"]]
+ND_TREASURES() => [["inverted_spear", "Inverted Spear"], ["sacred_mirrorblade", "Sacred Mirrorblade"], ["archmages_hat", "Archmage's Hat"], ["three_sword_set", "Three-Sword Set"], ["flash_beads", "Flash Beads"], ["heavens_disc", "Heaven's Disc"], ["idol_mic", "Idol Mic"], ["warlords_wheel", "Warlord's Wheel"], ["philosophers_stone", "Philosopher's Stone"], ["zodiac_keys", "Zodiac Keys"], ["cursed_finger", "Cursed Finger"], ["shimmering_moon_fragment", "Shimmering Moon Fragment"], ["mist_katana", "Mist Katana"], ["bloodcurdling_katana", "Bloodcurdling Katana"], ["wisteria_stinger", "Wisteria Stinger"], ["engine_boots", "Engine Boots"], ["kanabo", "Kanabo"], ["grimoire", "Grimoire"], ["spirit_bow", "Spirit Bow"], ["great_tomb_ring", "Great Tomb Ring"], ["lucky_cat", "Lucky Cat"], ["operating_room", "Operating Room"], ["golden_fruit", "Golden Fruit"], ["mana_staff", "Mana Staff"], ["ice_lily", "Ice Lily"], ["wish_plush", "Wish Plush"], ["perfect_soul_orb", "Perfect Soul Orb"], ["stolen_page", "Stolen Page"], ["periapt_of_sacrifice", "Periapt of Sacrifice"], ["elf_staff", "Elf Staff"], ["power_scouter", "Power Scouter"], ["treasure_radar", "Treasure Radar"], ["katana", "Katana"], ["burning_horn", "Burning Horn"], ["ice_war_fan", "Ice War Fan"], ["ninja_headband", "Ninja Headband"], ["freezing_rapier", "Freezing Rapier"], ["devil_chainsaw", "Devil Chainsaw"], ["yumi", "Yumi"], ["kunai", "Kunai"], ["haori", "Haori"], ["shuriken", "Shuriken"]]
 ND_VAULT() {
     ids := []
     for t in ND_TREASURES()
@@ -2717,7 +2748,7 @@ NdBagCursed() {
 }
 
 NdHaveClear(why := "the dungeon ended") {
-    global ndMark := "", ndTook := ""
+    global ndMark := "", ndTook := "", ndGave := []
     if !NdHaveList().Length
         return
     NdHaveSet("")
@@ -2764,7 +2795,7 @@ NdEven(v) {
         out[i] := n / all
     return out
 }
-NdCurseIconAt(cx, cy, half, least, lead) {
+NdCurseIconAt(cx, cy, half, least, lead, lit := 140) {
     px := [], x0 := 99, x1 := -1, y0 := 99, y1 := -1, hits := 0, rs := 0, bs := 0, side := half * 2
     try {
         scr := NdPixels(&ox, &oy)
@@ -2774,7 +2805,7 @@ NdCurseIconAt(cx, cy, half, least, lead) {
                 x := A_Index - 1
                 NdRgb(scr, ox + cx - half + x, oy + cy - half + y, &r, &g, &b)
                 top := Max(r, g, b), px.Push(top)
-                if top >= 140 && top - Min(r, g, b) >= 90
+                if top >= lit && top - Min(r, g, b) >= 90
                     hits++, rs += r, bs += b, x0 := Min(x0, x), x1 := Max(x1, x), y0 := Min(y0, y), y1 := Max(y1, y)
             }
         }
@@ -2802,18 +2833,60 @@ NdCurseIconAt(cx, cy, half, least, lead) {
     }
     return first >= least && first - second >= lead ? best : ""
 }
+NdCurseIconOf(cx, cy, half, least, lead) => (name := NdCurseIconAt(cx, cy, half, least, lead)) != "" ? name : NdCurseIconAt(cx, cy, half, least, lead, 180)
 NdCurseFill(n) {
-    loop n < 0 ? 3 : Min(n, 3) {
+    loop n < 0 ? 3 : Min(n, 5) {
         if n >= 0 && NdHaveList().Length >= n
             return
-        NdHaveAdd(NdCurseIconAt(3 + A_Index * 32, 444, 15, 0.65, 0.15))
+        NdHaveAdd(NdCurseIconOf(3 + A_Index * 32, 444, 15, 0.65, 0.15))
     }
     loop Max(n, 0) {
         if NdHaveList().Length >= n
             return
         row := (A_Index - 1) // 2, alone := A_Index = n && Mod(n, 2)
-        NdHaveAdd(NdCurseIconAt(alone ? 178 : Mod(A_Index, 2) ? 170 : 187, 352 + Round(row * 15.5), 8, 0.5, 0.2))
+        NdHaveAdd(NdCurseIconOf(alone ? 178 : Mod(A_Index, 2) ? 170 : 187, 352 + Round(row * 15.5), 8, 0.5, 0.2))
     }
+}
+
+NdHudCurses() {
+    list := []
+    loop 5
+        if (name := NdCurseIconOf(2 + A_Index * 32, 433, 15, 0.65, 0.15)) != ""
+            list.Push(name)
+    return list
+}
+NdCurseHud() {
+    global ndGave
+    seen := Map(), names := []
+    if WaitFor(() => (Stale(), NdViewUp()), 4000, 250)
+        loop 3 {
+            if A_Index > 1
+                Wait(250), Stale()
+            if NdViewUp()
+                for name in NdHudCurses()
+                    if (seen[name] := seen.Get(name, 0) + 1) = 2
+                        names.Push(name)
+        }
+    if ndTook != "" && !IndexOf(names, ndTook)
+        names.Push(ndTook)
+    for name in names
+        if NdHaveAdd(name)
+            ndGave.Push(name)
+}
+NdGaveBack(n) {
+    global ndGave
+    list := NdHaveList(), gone := ""
+    while n >= 0 && ndGave.Length && list.Length > n
+        if at := IndexOf(list, name := ndGave.Pop())
+            list.RemoveAt(at), gone .= (gone = "" ? "" : ", ") name
+    ndGave := []
+    if gone = ""
+        return
+    text := ""
+    for name in list
+        text .= (text = "" ? "" : ",") name
+    NdHaveSet(text)
+    AddLog("NewDungeons: you didn't keep " gone ", removed from My curses")
 }
 
 NdCurseSync() {
@@ -2827,6 +2900,7 @@ NdCurseSync() {
         NdHaveAdd(ndTook)
     ndTook := ""
     n := NdCurseNum(mark)
+    NdGaveBack(n)
     if n > NdHaveList().Length || n < 0 && was != "" && was != mark
         NdCurseFill(n)
     have := NdHaveList().Length
@@ -3106,8 +3180,8 @@ NdVault() {
     }
     AddLog("NewDungeons: " (forge ? "Forge, treasures to upgrade: " : "treasures to pick from: ") list)
     if new
-        NdShot("vault_new")
-    if new && !cfg.Get("ndVaultAny", 0) && !IndexOf(NdHaveList(), "Curse of Blindness") {
+        NdShot(forge ? "forge_new" : "vault_new")
+    if new && !forge && !cfg.Get("ndVaultAny", 0) && !IndexOf(NdHaveList(), "Curse of Blindness") {
         NdStop("vault", "it doesn't recognise every treasure to pick from (" list "). Pick one yourself, then press Start")
         return
     }

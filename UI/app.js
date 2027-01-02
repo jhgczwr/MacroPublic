@@ -853,7 +853,7 @@ function renderNdKeys() {
     setVal("ndKeyRooms", (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]).join(",")); renderNdKeys();
   };
 }
-const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "ice_lily", "wish_plush", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "katana", "burning_horn", "ice_war_fan", "ninja_headband", "freezing_rapier", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
+const ND_SHOP = ["inverted_spear", "sacred_mirrorblade", "archmages_hat", "three_sword_set", "flash_beads", "heavens_disc", "idol_mic", "warlords_wheel", "philosophers_stone", "zodiac_keys", "cursed_finger", "shimmering_moon_fragment", "mist_katana", "bloodcurdling_katana", "wisteria_stinger", "engine_boots", "kanabo", "grimoire", "spirit_bow", "great_tomb_ring", "lucky_cat", "operating_room", "golden_fruit", "mana_staff", "ice_lily", "wish_plush", "perfect_soul_orb", "stolen_page", "periapt_of_sacrifice", "elf_staff", "power_scouter", "treasure_radar", "katana", "burning_horn", "ice_war_fan", "ninja_headband", "freezing_rapier", "devil_chainsaw", "yumi", "room_key", "kunai", "haori", "shuriken"];
 const ND_VAULT = ND_SHOP.filter((id) => id !== "room_key");
 function treasureOrder(key, ids, verb) {
   const el = $("#" + key), all = [...TREASURES, { name: "Room Key", effect: "Vault, Lotus Garden: 2. Others: 1", img: "room_key" }];
@@ -886,6 +886,7 @@ const ND_CURSES = [
   { name: "Curse of Vampire", text: "Enemies gain 50% regeneration", img: "curse_vampire" },
   { name: "Curse of Sky", text: "All enemies are soaring", img: "curse_sky" },
   { name: "Curse of Thief", text: "Steals 2 of your chests", img: "curse_thief" },
+  { name: "Curse of Pallidification", text: "+80 Enemy Elemental Resistance", img: "curse_pallidification" },
 ];
 const ND_ROOM_CURSES = [
   { name: "Curse of Isolation", text: "Units can't buff other units", img: "curse_isolation" },
@@ -905,6 +906,8 @@ const ND_ROOM_CURSES = [
   { name: "Curse of Health", text: "1.8x Enemy Health, except Bosses", img: "curse_health" },
   { name: "Curse of Resolve", text: "Enemies can't be stunned, frozen or knocked back", img: "curse_resolve" },
   { name: "Curse of Blindness", text: "You can't see what a treasure is until you own it", img: "curse_blindness" },
+  { name: "Curse of Shopping", text: "Shop prices are doubled", img: "curse_shopping" },
+  { name: "Curse of the Mage", text: "Magic damage is halved", img: "curse_mage" },
 ];
 function curseList(key, curses, id, verb) {
   const list = String(S.cfg[key] || "").split(",").map((x) => x.trim()).filter(Boolean), same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -1111,6 +1114,7 @@ const TREASURES = [
   { name: "Periapt of Sacrifice", rarity: "Secret", effect: "Swaps all treasures. Use it yourself", img: "periapt_of_sacrifice" },
   { name: "Elf Staff", rarity: "Epic", effect: "Hill units: +40% damage, +12% range", img: "elf_staff" },
   { name: "Power Scouter", rarity: "Epic", effect: "Boosted Elements are 40% stronger", img: "power_scouter" },
+  { name: "Treasure Radar", rarity: "Epic", effect: "Shows what's in Vaults before you spend keys", img: "treasure_radar" },
   { name: "Katana", rarity: "Epic", effect: "+15% Attack", img: "katana" },
   { name: "Burning Horn", rarity: "Epic", effect: "Burns deal +60% to Bleeding enemies", img: "burning_horn" },
   { name: "Ice War Fan", rarity: "Epic", effect: "-10% Enemy Speed (max -50% in total)", img: "ice_war_fan" },

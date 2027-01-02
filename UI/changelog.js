@@ -1,5 +1,19 @@
 window.CHANGELOG = [
   {
+    v: "1.2.6",
+    date: "2027-01-01",
+    items: [
+      "NewDungeons: knows Curse of Shopping (shop prices are doubled). If there's a Shop it can go in, it goes there before it takes this curse",
+      "NewDungeons: knows Curse of the Mage (magic damage is halved). It starts switched on in Curses to avoid",
+      "NewDungeons: knows Curse of Pallidification (+80 Enemy Elemental Resistance). It starts switched on in Curses to reject",
+      "NewDungeons: added Treasure Radar (shows what's in Vaults before you spend keys) to the Treasures, Shop and Vault lists",
+      "NewDungeons: fixed it getting stuck on the New Dungeon screen after the last floor. It waits for the lobby, then starts the next dungeon",
+      "NewDungeons: a Cursed Room's curse is added to My curses when the fight starts, so your Conditionals work in that same fight",
+      "NewDungeons: finds a missed 4th and 5th curse for My curses",
+      "NewDungeons: if the Forge offers a treasure the macro doesn't know, it saves a picture and picks one at random instead of stopping",
+    ],
+  },
+  {
     v: "1.2.5",
     date: "2027-01-01",
     items: [
